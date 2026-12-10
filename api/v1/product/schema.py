@@ -62,6 +62,7 @@ class VariantRead(BaseModel):
     final_price: Decimal
     cost_price: Optional[Decimal]
     stock_quantity: int
+    reserved_quantity: int
 
 
 class ProductRead(BaseModel):
