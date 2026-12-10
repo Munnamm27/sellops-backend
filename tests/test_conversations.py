@@ -1,6 +1,9 @@
-from tests.conftest import make_user
-from tests.test_facebook_pages import bot_secret  # noqa: F401  (fixture)
+from datetime import datetime, timedelta, timezone
+
+from tests.conftest import bearer, make_user
+from tests.test_facebook_pages import bot_secret, bot_token, connect  # noqa: F401  (fixture)
 from tests.test_handoffs import setup
+from tests.test_orders import order, shop
 
 API = "/api/v1"
 
@@ -63,3 +66,33 @@ def test_conversations_stay_inside_their_shop_and_need_permissions(client, super
     _, staff = make_user(client, alpha_owner, "Staff", "01700000001")
     assert client.get(f"{API}/conversations", headers=staff).status_code == 403
     assert turn(client, staff, "hi", ["fake"]).status_code == 403
+
+
+def stats(client, headers, date_from, date_to):
+    return client.get(f"{API}/conversations/stats", headers=headers, params={"date_from": date_from, "date_to": date_to})
+
+
+def test_scorecard_counts_chats_and_the_ones_the_ai_turned_into_orders(client, superadmin):
+    owner, watch, _ = shop(client, superadmin)
+    connect(client, owner)
+    bot = bearer(bot_token(client).json())
+    placed = order(client, bot, (watch, 1)).json()
+
+    turn(client, bot, "watch nibo", ["Naam din"], sender="rahim")
+    assert turn(client, bot, "ha", ["Order placed"], sender="rahim", order_uuid=placed["uuid"]).status_code == 201
+    turn(client, bot, "hi", ["Hello!"], sender="karim")
+    assert turn(client, bot, "ha", ["x"], sender="karim", order_uuid="00000000-0000-0000-0000-000000000000").status_code == 404
+
+    now = datetime.now(timezone.utc)
+    today = stats(client, owner, (now - timedelta(hours=1)).isoformat(), (now + timedelta(hours=1)).isoformat())
+    assert today.json() == {"conversations": 2, "converted": 1, "orders": 1}
+    yesterday = stats(client, owner, (now - timedelta(days=2)).isoformat(), (now - timedelta(days=1)).isoformat())
+    assert yesterday.json() == {"conversations": 0, "converted": 0, "orders": 0}
+
+    # the thread shows which reply placed the order
+    rahim = client.get(f"{API}/conversations", headers=owner, params={"search": "rahim"}).json()["items"][0]
+    assert messages(client, owner, rahim["uuid"]).json()["items"][0]["order_uuid"] == placed["uuid"]
+
+    assert stats(client, owner, "2026-12-01T00:00:00", "2026-12-02T00:00:00").status_code == 422  # no timezone
+    assert stats(client, owner, now.isoformat(), (now - timedelta(days=1)).isoformat()).status_code == 422
+    assert stats(client, bot, now.isoformat(), (now + timedelta(days=1)).isoformat()).status_code == 403

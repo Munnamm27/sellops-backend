@@ -40,3 +40,5 @@ class ConversationMessage(BaseTable, table=True):
     input_tokens: int = 0
     output_tokens: int = 0
     cost: Decimal = Field(default=Decimal(0), max_digits=14, decimal_places=6)  # USD
+    # on the bot reply of the turn that placed an order: counts the chat as converted
+    order_id: Optional[int] = Field(default=None, foreign_key="orders.id", index=True)

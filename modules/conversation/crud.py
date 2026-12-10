@@ -1,15 +1,17 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import or_
-from sqlmodel import Session
+from sqlalchemy import distinct, func, or_
+from sqlmodel import Session, select
 
 from core.base_model import utcnow
 from core.pagination import paginate
 from core.soft_delete import select_active
 from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage
+from modules.order.models import Order
 from modules.user.models import User
 
 
@@ -22,6 +24,13 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
     ).first()
     if not page:
         raise HTTPException(status_code=404, detail="Page not found")
+    order = None
+    if data["order_uuid"]:
+        order = session.exec(
+            select_active(Order).where(Order.uuid == data["order_uuid"], Order.organization_id == actor.organization_id)
+        ).first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
 
     now = utcnow()
     conversation = session.exec(
@@ -58,6 +67,7 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
     # the usage belongs to the reply it produced; a silent turn keeps it on the customer's message
     last = rows[-1]
     last.model, last.input_tokens, last.output_tokens, last.cost = usage["model"], usage["input_tokens"], usage["output_tokens"], cost
+    last.order_id = order.id if order else None
     session.add_all(rows)
 
     conversation.channel = data["channel"]
@@ -102,7 +112,36 @@ def list_messages(session: Session, organization_id: int, conversation_uuid: str
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
     statement = select_active(ConversationMessage).where(ConversationMessage.conversation_id == conversation.id)
-    return paginate(session, statement.order_by(ConversationMessage.id.desc()), page, limit)
+    result = paginate(session, statement.order_by(ConversationMessage.id.desc()), page, limit)
+    result["items"] = [message_details(session, m) for m in result["items"]]
+    return result
+
+
+def message_details(session: Session, message: ConversationMessage) -> dict:
+    order = session.get(Order, message.order_id) if message.order_id else None
+    return {**message.model_dump(), "order_uuid": order.uuid if order else None}
+
+
+def stats(session: Session, organization_id: int, date_from: datetime, date_to: datetime) -> dict:
+    """Chats with a message in [date_from, date_to), and how many of them the AI turned into orders."""
+    in_range = (
+        select_active(ConversationMessage)
+        .join(Conversation, Conversation.id == ConversationMessage.conversation_id)
+        .where(
+            Conversation.organization_id == organization_id,
+            ConversationMessage.created_at >= date_from,
+            ConversationMessage.created_at < date_to,
+        )
+        .subquery()
+    )
+    conversations, converted, orders = session.exec(
+        select(
+            func.count(distinct(in_range.c.conversation_id)),
+            func.count(distinct(in_range.c.conversation_id)).filter(in_range.c.order_id.is_not(None)),
+            func.count(distinct(in_range.c.order_id)),
+        )
+    ).one()
+    return {"conversations": conversations, "converted": converted, "orders": orders}
 
 
 def details(session: Session, conversation: Conversation) -> dict:

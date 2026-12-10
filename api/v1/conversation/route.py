@@ -1,10 +1,11 @@
+from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session
 
 import modules.conversation.crud as crud
-from api.v1.conversation.schema import ConversationList, ConversationRead, MessageList, TurnCreate
+from api.v1.conversation.schema import ConversationList, ConversationRead, ConversationStats, MessageList, TurnCreate
 from core.database import get_session
 from modules.auth.dependencies import require_permission
 from modules.user.models import User
@@ -22,6 +23,21 @@ def read_conversations(
     current_user: User = Depends(require_permission("conversation.view")),
 ):
     return crud.list_conversations(session, current_user.organization_id, page, limit, page_id, search)
+
+
+@conversation_router.get("/stats", response_model=ConversationStats)
+def read_stats(
+    date_from: datetime,
+    date_to: datetime,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("conversation.view")),
+):
+    """date_from is included, date_to is not. Send them with a timezone: a day starts at midnight where the shop is."""
+    if date_from.tzinfo is None or date_to.tzinfo is None:
+        raise HTTPException(status_code=422, detail="Dates need a timezone, e.g. 2026-12-01T00:00:00+06:00")
+    if date_to <= date_from:
+        raise HTTPException(status_code=422, detail="date_to must be after date_from")
+    return crud.stats(session, current_user.organization_id, date_from, date_to)
 
 
 @conversation_router.get("/{conversation_uuid}/messages", response_model=MessageList)

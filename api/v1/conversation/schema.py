@@ -33,6 +33,8 @@ class TurnCreate(BaseModel):
     customer_name: Short = None
     customer_phone: Short = None
     usage: TurnUsage = TurnUsage()
+    # the order this turn placed, if any
+    order_uuid: Optional[Annotated[str, StringConstraints(max_length=36)]] = None
 
 
 class ConversationRead(BaseModel):
@@ -64,9 +66,16 @@ class MessageRead(BaseModel):
     input_tokens: int
     output_tokens: int
     cost: Decimal
+    order_uuid: Optional[str]
     created_at: datetime
 
 
 class MessageList(BaseModel):
     items: List[MessageRead]
     meta: PageMeta
+
+
+class ConversationStats(BaseModel):
+    conversations: int  # chats with a message in the period
+    converted: int  # of those, chats where the AI placed an order in the period
+    orders: int  # orders the AI placed in the period
