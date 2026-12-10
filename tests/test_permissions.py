@@ -12,6 +12,7 @@ def test_me_lists_permissions_and_endpoints_enforce_them(client, superadmin):
         "category.view",
         "organization.view",
         "product.view",
+        "stock.view",
     ]
 
     assert client.get(f"{API}/users", headers=owner).status_code == 200

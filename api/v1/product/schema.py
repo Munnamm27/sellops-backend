@@ -31,7 +31,7 @@ class VariantUpdate(BaseModel):
     price: Money = None
     discount_percent: Percent = None
     cost_price: Optional[Money] = None
-    stock_quantity: Stock = None
+    # stock is not here: it changes through /stock/movements, which keeps a history
 
 
 class ProductCreate(BaseModel):

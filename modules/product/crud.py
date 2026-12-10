@@ -15,6 +15,8 @@ from core.soft_delete import select_active, soft_delete
 from modules.category import crud as category_crud
 from modules.category.models import Category, Subcategory
 from modules.product.models import Product, ProductVariant
+from modules.stock import crud as stock_crud
+from modules.stock.models import OPENING
 
 
 def get_product(session: Session, product_uuid: str, organization_id: int, lock: bool = False) -> Product:
@@ -60,6 +62,7 @@ def list_products(
 def create_product(
     session: Session,
     organization_id: int,
+    user_id: int,
     variants: List[dict],
     category_uuid: Optional[str] = None,
     subcategory_uuid: Optional[str] = None,
@@ -76,7 +79,7 @@ def create_product(
     session.add(product)
     session.flush()
     for variant in variants:
-        _add_variant(session, product, variant)
+        _add_variant(session, product, variant, user_id)
     session.commit()
     session.refresh(product)
     return product_details(session, product)
@@ -143,9 +146,11 @@ def delete_product(session: Session, organization_id: int, product_uuid: str) ->
     return {"message": "Product deleted"}
 
 
-def create_variant(session: Session, organization_id: int, product_uuid: str, data: dict) -> dict:
+def create_variant(
+    session: Session, organization_id: int, user_id: int, product_uuid: str, data: dict
+) -> dict:
     product = get_product(session, product_uuid, organization_id, lock=True)
-    _add_variant(session, product, data)
+    _add_variant(session, product, data, user_id)
     session.commit()
     return product_details(session, product)
 
@@ -218,15 +223,20 @@ def _get_variant(session: Session, product: Product, variant_uuid: str) -> Produ
     return variant
 
 
-def _add_variant(session: Session, product: Product, data: dict) -> None:
+def _add_variant(session: Session, product: Product, data: dict, user_id: int) -> None:
     """Does not commit."""
     _ensure_variant_name_free(session, product.id, data["name"])
     if data.get("sku"):
         _ensure_sku_free(session, product.organization_id, data["sku"])
-    session.add(
-        ProductVariant(organization_id=product.organization_id, product_id=product.id, **data)
+    opening = data.pop("stock_quantity", 0)
+    variant = ProductVariant(
+        organization_id=product.organization_id, product_id=product.id, **data
     )
+    session.add(variant)
     session.flush()
+    if opening:
+        stock_crud.record_movement(session, variant, OPENING, opening, user_id)
+        session.flush()
 
 
 def _ensure_variant_name_free(session: Session, product_id: int, name: str) -> None:

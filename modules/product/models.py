@@ -30,6 +30,11 @@ class ProductVariant(BaseTable, table=True):
         CheckConstraint("cost_price >= 0", name="ck_variants_cost_price"),
         CheckConstraint("discount_percent BETWEEN 0 AND 100", name="ck_variants_discount"),
         CheckConstraint("stock_quantity >= 0", name="ck_variants_stock"),
+        CheckConstraint(
+            "reserved_quantity >= 0 AND reserved_quantity <= stock_quantity",
+            name="ck_variants_reserved",
+        ),
+        CheckConstraint("low_stock_threshold >= 0", name="ck_variants_threshold"),
     )
 
     organization_id: int = Field(foreign_key="organizations.id", index=True)
@@ -39,7 +44,9 @@ class ProductVariant(BaseTable, table=True):
     price: Decimal = Field(max_digits=12, decimal_places=2)
     discount_percent: Decimal = Field(default=Decimal(0), max_digits=5, decimal_places=2)
     cost_price: Optional[Decimal] = Field(default=None, max_digits=12, decimal_places=2)
-    stock_quantity: int = 0
+    stock_quantity: int = 0  # on the shelf; change it only through modules.stock
+    reserved_quantity: int = 0  # promised to orders not yet shipped
+    low_stock_threshold: int = 5
 
     @property
     def final_price(self) -> Decimal:

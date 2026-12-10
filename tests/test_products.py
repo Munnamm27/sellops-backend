@@ -48,7 +48,7 @@ def test_product_lifecycle_with_discount(client, superadmin):
     assert changed.json()["variants"][0]["final_price"] == "999.99"
     assert changed.json()["variants"][0]["sku"] is None
 
-    for bad in ({"discount_percent": "101"}, {"price": "-1"}, {"stock_quantity": -1}, {"price": None}):
+    for bad in ({"discount_percent": "101"}, {"price": "-1"}, {"price": None}):
         assert client.patch(variant_url, headers=owner, json=bad).status_code == 422, bad
 
     assert client.delete(variant_url, headers=owner).status_code == 400  # the last one

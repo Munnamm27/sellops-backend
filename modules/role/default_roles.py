@@ -18,7 +18,9 @@ DEFAULT_ROLES = {
         "product.view",
         "product.create",
         "product.update",
+        "stock.view",
+        "stock.adjust",
     ],
-    "Staff": ["organization.view", "category.view", "product.view"],
+    "Staff": ["organization.view", "category.view", "product.view", "stock.view"],
     "Delivery Man": [],
 }

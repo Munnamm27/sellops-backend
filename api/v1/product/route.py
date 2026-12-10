@@ -57,7 +57,9 @@ def create_product(
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("product.create")),
 ):
-    return crud.create_product(session, current_user.organization_id, **data.model_dump())
+    return crud.create_product(
+        session, current_user.organization_id, current_user.id, **data.model_dump()
+    )
 
 
 @product_router.patch("/{uuid}", response_model=ProductRead)
@@ -108,7 +110,9 @@ def create_variant(
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("product.update")),
 ):
-    return crud.create_variant(session, current_user.organization_id, uuid, data.model_dump())
+    return crud.create_variant(
+        session, current_user.organization_id, current_user.id, uuid, data.model_dump()
+    )
 
 
 @product_router.patch("/{uuid}/variants/{variant_uuid}", response_model=ProductRead)
