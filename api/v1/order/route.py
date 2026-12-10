@@ -1,0 +1,79 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlmodel import Session
+
+import modules.order.crud as crud
+from api.v1.order.schema import (
+    DeliveryCharges,
+    DeliveryChargesUpdate,
+    OrderCreate,
+    OrderPage,
+    OrderRead,
+    Status,
+    StatusUpdate,
+)
+from core.database import get_session
+from modules.auth.dependencies import require_permission
+from modules.user.models import User
+
+order_router = APIRouter(prefix="/orders", tags=["Orders"])
+delivery_charge_router = APIRouter(prefix="/delivery-charges", tags=["Delivery charges"])
+
+
+@order_router.get("", response_model=OrderPage)
+def read_orders(
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=100),
+    status: Optional[Status] = None,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.view")),
+):
+    return crud.list_orders(session, current_user.organization_id, page, limit, search, status)
+
+
+@order_router.post("", response_model=OrderRead, status_code=201)
+def create_order(
+    data: OrderCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.create")),
+):
+    return crud.create_order(session=session, actor=current_user, **data.model_dump())
+
+
+@order_router.get("/{order_uuid}", response_model=OrderRead)
+def read_order(
+    order_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.view")),
+):
+    order = crud.get_order(session, order_uuid, current_user.organization_id)
+    return crud.order_details(session, order)
+
+
+@order_router.patch("/{order_uuid}/status", response_model=OrderRead)
+def update_status(
+    order_uuid: str,
+    data: StatusUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.update")),
+):
+    return crud.set_status(session, current_user, order_uuid, data.status)
+
+
+@delivery_charge_router.get("", response_model=DeliveryCharges)
+def read_delivery_charges(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.view")),
+):
+    return crud.get_delivery_charges(session, current_user.organization_id)
+
+
+@delivery_charge_router.put("", response_model=DeliveryCharges)
+def update_delivery_charges(
+    data: DeliveryChargesUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("delivery_charge.update")),
+):
+    return crud.set_delivery_charges(session, current_user.organization_id, data.charges)

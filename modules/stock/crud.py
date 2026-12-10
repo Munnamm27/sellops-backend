@@ -20,6 +20,7 @@ def record_movement(
     quantity: int,
     user_id: Optional[int],
     note: Optional[str] = None,
+    order_id: Optional[int] = None,
 ) -> StockMovement:
     """Writes the history row for a change already allowed. Does not commit.
 
@@ -39,6 +40,7 @@ def record_movement(
         quantity=quantity,
         balance_after=balance,
         note=note,
+        order_id=order_id,
         created_by=user_id,
     )
     session.add(variant)

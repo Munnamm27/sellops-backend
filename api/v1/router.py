@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from api.v1.auth.route import auth_router
 from api.v1.category.route import category_router, subcategory_router
+from api.v1.order.route import delivery_charge_router, order_router
 from api.v1.organization.route import organization_router
 from api.v1.product.route import product_router
 from api.v1.role.route import permission_router, role_router
@@ -18,3 +19,5 @@ v1_router.include_router(category_router)
 v1_router.include_router(subcategory_router)
 v1_router.include_router(product_router)
 v1_router.include_router(stock_router)
+v1_router.include_router(order_router)
+v1_router.include_router(delivery_charge_router)

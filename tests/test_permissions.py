@@ -10,6 +10,8 @@ def test_me_lists_permissions_and_endpoints_enforce_them(client, superadmin):
     assert "user.create" in client.get(f"{API}/auth/me", headers=owner).json()["permissions"]
     assert client.get(f"{API}/auth/me", headers=staff).json()["permissions"] == [
         "category.view",
+        "order.create",
+        "order.view",
         "organization.view",
         "product.view",
         "stock.view",

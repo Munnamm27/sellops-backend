@@ -139,7 +139,9 @@ def remove_image(session: Session, organization_id: int, product_uuid: str) -> d
 
 def delete_product(session: Session, organization_id: int, product_uuid: str) -> dict:
     product = get_product(session, product_uuid, organization_id, lock=True)
-    for variant in _variants(session, [product.id]):
+    variants = _variants(session, [product.id], lock=True)
+    _ensure_not_reserved(variants)
+    for variant in variants:
         soft_delete(session, variant)
     soft_delete(session, product)
     session.commit()
@@ -177,6 +179,8 @@ def delete_variant(
     variant = _get_variant(session, product, variant_uuid)
     if len(_variants(session, [product.id])) == 1:
         raise HTTPException(status_code=400, detail="A product needs at least one variant")
+    session.refresh(variant, with_for_update=True)  # an order may be reserving it right now
+    _ensure_not_reserved([variant])
     soft_delete(session, variant)
     session.commit()
     return product_details(session, product)
@@ -204,12 +208,20 @@ def _place(
     return (category.id if category else None), None
 
 
-def _variants(session: Session, product_ids: List[int]):
-    return session.exec(
+def _variants(session: Session, product_ids: List[int], lock: bool = False):
+    statement = (
         select_active(ProductVariant)
         .where(ProductVariant.product_id.in_(product_ids))
         .order_by(ProductVariant.id)
-    ).all()
+    )
+    if lock:
+        statement = statement.with_for_update()
+    return session.exec(statement).all()
+
+
+def _ensure_not_reserved(variants) -> None:
+    if any(v.reserved_quantity for v in variants):
+        raise HTTPException(status_code=400, detail="Open orders are waiting for this item")
 
 
 def _get_variant(session: Session, product: Product, variant_uuid: str) -> ProductVariant:

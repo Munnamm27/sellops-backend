@@ -9,7 +9,8 @@ OPENING = "opening"
 RESTOCK = "restock"
 DAMAGE = "damage"
 ADJUSTMENT = "adjustment"
-# orders will add "sale" and "return"
+SALE = "sale"  # shipped with an order
+RETURN = "return"  # a shipped order was cancelled
 
 
 class StockMovement(BaseTable, table=True):
@@ -27,4 +28,5 @@ class StockMovement(BaseTable, table=True):
     quantity: int  # the change: +50 or -2
     balance_after: int
     note: Optional[str] = None
+    order_id: Optional[int] = Field(default=None, foreign_key="orders.id", index=True)
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")  # none: migrated stock
