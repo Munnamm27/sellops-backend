@@ -2,6 +2,7 @@
 
 from modules.auth.models import RefreshToken
 from modules.category.models import Category, Subcategory
+from modules.facebook_page.models import FacebookPage
 from modules.order.models import DeliveryCharge, Order, OrderItem
 from modules.organization.models import Organization
 from modules.payment.models import Payment, PaymentMethod

@@ -41,7 +41,12 @@ def login(
     value = identifier.lower() if "@" in identifier else identifier
     user = session.exec(select_active(User).where(column == value)).first()
 
-    if not user or not verify_password(password, user.hashed_password) or not can_sign_in(user):
+    if (
+        not user
+        or user.is_bot
+        or not verify_password(password, user.hashed_password)
+        or not can_sign_in(user)
+    ):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     user.last_login_at = utcnow()

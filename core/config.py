@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # image embeddings for product search
     replicate_api_token: Optional[str] = None
 
+    # shared with sellops-ai: lets the AI agent act as a page's bot user
+    bot_service_secret: Optional[str] = Field(default=None, min_length=32)
+
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None
 

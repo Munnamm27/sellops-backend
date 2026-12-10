@@ -1,7 +1,11 @@
-from fastapi import APIRouter, Depends, Request
+import hmac
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlmodel import Session
 
 import modules.auth.crud as crud
+import modules.facebook_page.crud as facebook_page_crud
 from api.v1.auth.schema import (
     ChangePasswordRequest,
     LoginRequest,
@@ -9,6 +13,8 @@ from api.v1.auth.schema import (
     RefreshRequest,
     TokenResponse,
 )
+from api.v1.facebook_page.schema import BotTokenRequest
+from core.config import settings
 from core.database import get_session
 from modules.auth.dependencies import get_current_user
 from modules.user.models import User
@@ -54,3 +60,16 @@ def change_password(
     current_user: User = Depends(get_current_user),
 ):
     return crud.change_password(session, current_user, data.old_password, data.new_password)
+
+
+@auth_router.post("/bot-token")
+def bot_token(
+    data: BotTokenRequest,
+    secret: Optional[str] = Header(None, alias="X-Bot-Secret"),
+    session: Session = Depends(get_session),
+):
+    """For the AI agent: a short-lived access token for the bot user of the page's organization."""
+    expected = settings.bot_service_secret
+    if not expected or not secret or not hmac.compare_digest(secret, expected):
+        raise HTTPException(status_code=401, detail="Unknown caller")
+    return facebook_page_crud.bot_token(session, data.page_id)

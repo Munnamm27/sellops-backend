@@ -35,6 +35,7 @@ DEFAULT_ROLES = {
         "payment.approve",
         "payment.reject",
         "payment.edit",
+        "facebook_page.view",
     ],
     "Staff": [
         "organization.view",

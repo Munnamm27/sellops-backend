@@ -23,12 +23,17 @@ NEXT_STATUSES = {
 
 DEFAULT_DISTRICT = "default"  # the charge for districts without their own
 
+# how the customer chose to pay
+COD = "cod"
+PAY_NOW = "pay_now"
+
 
 class Order(BaseTable, table=True):
     __tablename__ = "orders"
     __table_args__ = (
         CheckConstraint("subtotal >= 0 AND delivery_charge >= 0", name="ck_orders_amounts"),
         CheckConstraint("total = subtotal + delivery_charge", name="ck_orders_total"),
+        CheckConstraint("payment_mode IN ('cod', 'pay_now')", name="ck_orders_payment_mode"),
     )
 
     organization_id: int = Field(foreign_key="organizations.id", index=True)
@@ -39,6 +44,7 @@ class Order(BaseTable, table=True):
     address: str
     note: Optional[str] = None
     status: str = Field(default=PLACED, index=True)
+    payment_mode: str = COD
     subtotal: Decimal = Field(max_digits=14, decimal_places=2)
     delivery_charge: Decimal = Field(max_digits=12, decimal_places=2)
     total: Decimal = Field(max_digits=14, decimal_places=2)

@@ -8,6 +8,7 @@ from api.v1.common import PageMeta, Name, Phone, Text
 from modules.order.districts import DISTRICTS
 from modules.order.models import DEFAULT_DISTRICT
 
+PaymentMode = Literal["cod", "pay_now"]
 Status = Literal["placed", "confirmed", "send_to_delivery", "delivered", "cancelled"]
 Address = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
 Charge = Annotated[Decimal, Field(ge=0, le=1_000_000, decimal_places=2)]
@@ -25,6 +26,7 @@ class OrderCreate(BaseModel):
     thana: Name
     address: Address
     note: Text = None
+    payment_mode: PaymentMode = "cod"
     items: Annotated[List[OrderItemCreate], Field(min_length=1, max_length=50)]
 
     @field_validator("district")
@@ -76,6 +78,7 @@ class OrderRead(BaseModel):
     note: Optional[str]
     status: Status
     next_statuses: List[Status]
+    payment_mode: PaymentMode
     subtotal: Decimal
     delivery_charge: Decimal
     total: Decimal

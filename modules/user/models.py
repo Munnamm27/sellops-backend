@@ -30,6 +30,7 @@ class User(BaseTable, table=True):
     phone: Optional[str] = None
     hashed_password: str
     is_superadmin: bool = False
+    is_bot: bool = False  # the AI agent; signs in only through /auth/bot-token
     is_active: bool = True
     last_login_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
