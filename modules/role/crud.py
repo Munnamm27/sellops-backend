@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from core.soft_delete import select_active, soft_delete
 from modules.role.catalogue import ALL_PERMISSIONS
-from modules.role.default_roles import DEFAULT_ROLES, OWNER
+from modules.role.default_roles import BOT_PERMISSIONS, DEFAULT_ROLES, OWNER
 from modules.role.models import Permission, Role, RolePermission
 from modules.user.models import User
 
@@ -27,6 +27,14 @@ def sync_permissions(session: Session) -> None:
 
     for role in session.exec(select_active(Role).where(Role.is_system)).all():
         _set_permissions(session, role, set(ALL_PERMISSIONS))
+    # bot roles keep what the agent needs, also when that list grows
+    bot_roles = session.exec(
+        select_active(Role)
+        .join(User, User.role_id == Role.id)
+        .where(User.is_bot, User.deleted_at.is_(None))
+    ).all()
+    for role in {r.id: r for r in bot_roles}.values():
+        _set_permissions(session, role, get_role_permission_codes(session, role.id) | BOT_PERMISSIONS)
     session.commit()
 
 

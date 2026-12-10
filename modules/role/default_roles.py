@@ -36,6 +36,8 @@ DEFAULT_ROLES = {
         "payment.reject",
         "payment.edit",
         "facebook_page.view",
+        "handoff.view",
+        "handoff.resolve",
     ],
     "Staff": [
         "organization.view",
@@ -45,6 +47,23 @@ DEFAULT_ROLES = {
         "order.view",
         "order.create",
         "payment.create",
+        "handoff.view",
+        "handoff.resolve",
     ],
     "Delivery Man": [],
+}
+
+# the AI agent's role, made when an organization connects its first Facebook page
+BOT_ROLE = "Page Bot"
+# what the agent needs: read the catalogue and orders, take orders, hand chats to a person.
+# Never approve money. Bot roles always hold at least these (see sync_permissions).
+BOT_PERMISSIONS = {
+    "organization.view",
+    "category.view",
+    "product.view",
+    "stock.view",
+    "order.view",
+    "order.create",
+    "handoff.view",
+    "handoff.create",
 }

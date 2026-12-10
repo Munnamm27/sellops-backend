@@ -9,20 +9,10 @@ from modules.auth.crud import can_sign_in
 from modules.facebook_page.models import FacebookPage
 from modules.organization.models import Organization
 from modules.role import crud as role_crud
+from modules.role.default_roles import BOT_PERMISSIONS, BOT_ROLE
 from modules.role.models import Role
 from modules.user import crud as user_crud
 from modules.user.models import User
-
-BOT_ROLE = "Page Bot"
-# what the AI agent may do: read the catalogue and orders, and take orders. Never approve money.
-BOT_PERMISSIONS = {
-    "organization.view",
-    "category.view",
-    "product.view",
-    "stock.view",
-    "order.view",
-    "order.create",
-}
 
 
 def list_pages(session: Session, organization_id: int):
