@@ -1,10 +1,11 @@
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile
 from sqlmodel import Session
 
 import modules.product.crud as crud
 from api.v1.product.schema import (
+    ProductMatch,
     ProductCreate,
     ProductPage,
     ProductRead,
@@ -39,6 +40,29 @@ def read_products(
         category_uuid,
         subcategory_uuid,
     )
+
+
+@product_router.post("/search/image", response_model=List[ProductMatch])
+def search_by_image(
+    file: UploadFile,
+    limit: int = Query(3, ge=1, le=10),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.view")),
+):
+    """Products whose photo looks like the uploaded one, e.g. a customer's Messenger photo."""
+    data = file.file.read(MAX_BYTES + 1)
+    return crud.search_by_image(session, current_user.organization_id, data, limit)
+
+
+@product_router.get("/search/text", response_model=List[ProductMatch])
+def search_by_text(
+    q: str = Query(min_length=2, max_length=100),
+    limit: int = Query(3, ge=1, le=10),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.view")),
+):
+    """Products whose photo matches a description, e.g. "red smart watch". Works best in English."""
+    return crud.search_by_text(session, current_user.organization_id, q, limit)
 
 
 @product_router.get("/{uuid}", response_model=ProductRead)

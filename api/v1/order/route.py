@@ -28,11 +28,14 @@ def read_orders(
     search: Optional[str] = Query(None, max_length=100),
     status: Optional[Status] = None,
     payment: Optional[Literal["needs_approval", "to_collect"]] = None,
+    phone: Optional[str] = Query(None, pattern=r"^\+?\d{10,15}$"),
+    # 8 characters at least, so a guess cannot list many orders
+    number: Optional[str] = Query(None, pattern=r"^#?[0-9a-fA-F-]{8,36}$"),
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("order.view")),
 ):
     return crud.list_orders(
-        session, current_user.organization_id, page, limit, search, status, payment
+        session, current_user.organization_id, page, limit, search, status, payment, phone, number
     )
 
 

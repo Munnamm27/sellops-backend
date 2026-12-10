@@ -79,6 +79,13 @@ class ProductRead(BaseModel):
     updated_at: datetime
 
 
+class ProductMatch(BaseModel):
+    product: ProductRead
+    # cosine similarity, 1 = identical. The scales differ: photo to photo, the same product scores
+    # about 0.9 and others 0.6-0.7; words to photo, the right product scores only about 0.2-0.3
+    similarity: float
+
+
 class ProductPage(BaseModel):
     items: List[ProductRead]
     meta: PageMeta

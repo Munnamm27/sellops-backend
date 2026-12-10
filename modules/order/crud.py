@@ -146,10 +146,19 @@ def list_orders(
     search: Optional[str] = None,
     status: Optional[str] = None,
     payment: Optional[str] = None,
+    phone: Optional[str] = None,
+    number: Optional[str] = None,
 ) -> dict:
     """payment: needs_approval = has a pending payment;
-    to_collect = delivered, with money not yet recorded."""
+    to_collect = delivered, with money not yet recorded.
+    phone: the customer's number, matched on its last 10 digits,
+    so 017..., 88017... and +88017... agree.
+    number: the order number shown to customers, the start of the uuid (#2E5172B0)."""
     statement = select_active(Order).where(Order.organization_id == organization_id)
+    if phone:
+        statement = statement.where(Order.customer_phone.endswith(phone[-10:], autoescape=True))
+    if number:
+        statement = statement.where(Order.uuid.istartswith(number.lstrip("#"), autoescape=True))
     if search:
         statement = statement.where(
             or_(

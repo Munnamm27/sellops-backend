@@ -60,6 +60,39 @@ def list_products(
     return result
 
 
+def search_by_image(session: Session, organization_id: int, data: bytes, limit: int) -> List[dict]:
+    # same checks as an upload: size, real image, pixel count
+    return _nearest(session, organization_id, embeddings.embed_image(storage.to_png(data)), limit)
+
+
+def search_by_text(session: Session, organization_id: int, text: str, limit: int) -> List[dict]:
+    return _nearest(session, organization_id, embeddings.embed_text(text), limit)
+
+
+def _nearest(session: Session, organization_id: int, vector, limit: int) -> List[dict]:
+    """Products on sale whose photo is closest to the vector, best first."""
+    if vector is None:
+        raise HTTPException(status_code=503, detail="Product search by picture is not available right now")
+    distance = ProductImageEmbedding.embedding.cosine_distance(vector)
+    rows = session.exec(
+        select(Product, distance)
+        .join(ProductImageEmbedding, ProductImageEmbedding.product_id == Product.id)
+        .where(
+            Product.organization_id == organization_id,
+            Product.is_active,
+            Product.deleted_at.is_(None),
+            ProductImageEmbedding.deleted_at.is_(None),
+        )
+        .order_by(distance)
+        .limit(limit)
+    ).all()
+    products = _with_relations(session, [product for product, _ in rows])
+    return [
+        {"product": product, "similarity": round(1 - float(d), 4)}
+        for product, (_, d) in zip(products, rows)
+    ]
+
+
 def create_product(
     session: Session,
     organization_id: int,
