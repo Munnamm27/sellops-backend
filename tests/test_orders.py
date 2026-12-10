@@ -1,10 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from tests.conftest import make_org, make_user
+from tests.conftest import make_org, make_user, role_uuid
 from tests.test_products import make_product
 from tests.test_stock import history
 
 API = "/api/v1"
+ACTIONS = {
+    "confirmed": "confirm",
+    "send_to_delivery": "send-to-delivery",
+    "delivered": "deliver",
+    "cancelled": "cancel",
+}
 
 
 def set_charges(client, headers, **charges):
@@ -36,7 +42,7 @@ def order(client, headers, *lines, district="Dhaka"):
 
 
 def move_to(client, headers, placed, status):
-    return client.patch(f"{API}/orders/{placed['uuid']}/status", headers=headers, json={"status": status})
+    return client.post(f"{API}/orders/{placed['uuid']}/{ACTIONS[status]}", headers=headers)
 
 
 def levels(client, headers, product):
@@ -158,3 +164,23 @@ def test_order_permissions_and_isolation(client, superadmin):
     found = client.get(f"{API}/orders?search=0171111&status=placed", headers=owner).json()
     assert found["meta"]["totalItems"] == 1
     assert client.get(f"{API}/orders?status=delivered", headers=owner).json()["items"] == []
+
+
+def test_each_status_step_needs_its_own_permission(client, superadmin):
+    owner, watch, _ = shop(client, superadmin)
+    _, staff = make_user(client, owner, "Staff", "01700000001")
+    role = f"{API}/roles/{role_uuid(client, owner, 'Staff')}/permissions"
+
+    for status in ACTIONS:
+        placed = order(client, owner, (watch, 1)).json()
+        # get the order to where this step is allowed
+        for earlier in {"send_to_delivery": ["confirmed"], "delivered": ["confirmed", "send_to_delivery"]}.get(status, []):
+            assert move_to(client, owner, placed, earlier).status_code == 200
+        code = "order." + {"confirmed": "confirm", "delivered": "deliver", "cancelled": "cancel"}.get(status, status)
+        others = [f"order.{name}" for name in ("confirm", "send_to_delivery", "deliver", "cancel")]
+        others.remove(code)
+
+        client.put(role, headers=owner, json={"permissions": ["order.view", *others]})
+        assert move_to(client, staff, placed, status).status_code == 403
+        client.put(role, headers=owner, json={"permissions": ["order.view", code]})
+        assert move_to(client, staff, placed, status).json()["status"] == status

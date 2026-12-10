@@ -42,10 +42,6 @@ class OrderCreate(BaseModel):
         return items
 
 
-class StatusUpdate(BaseModel):
-    status: Status
-
-
 class OrderItemRead(BaseModel):
     uuid: str
     product_name: str

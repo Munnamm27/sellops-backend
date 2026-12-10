@@ -11,10 +11,10 @@ from api.v1.order.schema import (
     OrderPage,
     OrderRead,
     Status,
-    StatusUpdate,
 )
 from core.database import get_session
 from modules.auth.dependencies import require_permission
+from modules.order.models import CANCELLED, CONFIRMED, DELIVERED, SEND_TO_DELIVERY
 from modules.user.models import User
 
 order_router = APIRouter(prefix="/orders", tags=["Orders"])
@@ -52,14 +52,40 @@ def read_order(
     return crud.order_details(session, order)
 
 
-@order_router.patch("/{order_uuid}/status", response_model=OrderRead)
-def update_status(
+@order_router.post("/{order_uuid}/confirm", response_model=OrderRead)
+def confirm_order(
     order_uuid: str,
-    data: StatusUpdate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(require_permission("order.update")),
+    current_user: User = Depends(require_permission("order.confirm")),
 ):
-    return crud.set_status(session, current_user, order_uuid, data.status)
+    return crud.set_status(session, current_user, order_uuid, CONFIRMED)
+
+
+@order_router.post("/{order_uuid}/send-to-delivery", response_model=OrderRead)
+def send_order_to_delivery(
+    order_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.send_to_delivery")),
+):
+    return crud.set_status(session, current_user, order_uuid, SEND_TO_DELIVERY)
+
+
+@order_router.post("/{order_uuid}/deliver", response_model=OrderRead)
+def deliver_order(
+    order_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.deliver")),
+):
+    return crud.set_status(session, current_user, order_uuid, DELIVERED)
+
+
+@order_router.post("/{order_uuid}/cancel", response_model=OrderRead)
+def cancel_order(
+    order_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.cancel")),
+):
+    return crud.set_status(session, current_user, order_uuid, CANCELLED)
 
 
 @delivery_charge_router.get("", response_model=DeliveryCharges)

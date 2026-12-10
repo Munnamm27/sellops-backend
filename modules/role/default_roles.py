@@ -22,7 +22,10 @@ DEFAULT_ROLES = {
         "stock.adjust",
         "order.view",
         "order.create",
-        "order.update",
+        "order.confirm",
+        "order.send_to_delivery",
+        "order.deliver",
+        "order.cancel",
         "delivery_charge.update",
     ],
     "Staff": [
