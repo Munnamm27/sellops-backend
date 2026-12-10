@@ -2,6 +2,7 @@
 
 from modules.auth.models import RefreshToken
 from modules.category.models import Category, Subcategory
+from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage
 from modules.handoff.models import Handoff
 from modules.order.models import DeliveryCharge, Order, OrderItem

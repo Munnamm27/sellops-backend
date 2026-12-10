@@ -1,0 +1,72 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, List, Literal, Optional
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from api.v1.common import PageMeta, Text
+from api.v1.facebook_page.schema import PageId
+from api.v1.handoff.schema import HandoffPage, SenderId
+
+Short = Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]]
+
+
+class CustomerMessage(BaseModel):
+    text: Text = None
+    image_url: Optional[Annotated[str, StringConstraints(max_length=2000)]] = None
+
+
+class TurnUsage(BaseModel):
+    model: Short = None
+    input_tokens: int = Field(0, ge=0)
+    output_tokens: int = Field(0, ge=0)
+    cost: Decimal = Field(Decimal(0), ge=0, max_digits=14, decimal_places=6)  # USD
+
+
+class TurnCreate(BaseModel):
+    page_id: PageId
+    sender_id: SenderId
+    channel: Literal["messenger", "playground"]
+    customer: CustomerMessage
+    replies: List[Annotated[str, StringConstraints(max_length=4000)]] = Field(default_factory=list, max_length=10)
+    intent: Short = None
+    customer_name: Short = None
+    customer_phone: Short = None
+    usage: TurnUsage = TurnUsage()
+
+
+class ConversationRead(BaseModel):
+    uuid: str
+    page: HandoffPage
+    sender_id: str
+    channel: str
+    customer_name: Optional[str]
+    customer_phone: Optional[str]
+    last_message: Optional[str]
+    last_message_at: datetime
+    input_tokens: int
+    output_tokens: int
+    cost: Decimal
+
+
+class ConversationList(BaseModel):
+    items: List[ConversationRead]
+    meta: PageMeta
+
+
+class MessageRead(BaseModel):
+    uuid: str
+    role: Literal["customer", "bot"]
+    text: Optional[str]
+    image_url: Optional[str]
+    intent: Optional[str]
+    model: Optional[str]
+    input_tokens: int
+    output_tokens: int
+    cost: Decimal
+    created_at: datetime
+
+
+class MessageList(BaseModel):
+    items: List[MessageRead]
+    meta: PageMeta
