@@ -1,10 +1,15 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import CheckConstraint
+from sqlalchemy import CheckConstraint, DateTime, Index, text
 from sqlmodel import Field
 
 from core.base_model import BaseTable, unique_active
+
+PENDING = "pending"
+APPROVED = "approved"
+REJECTED = "rejected"
 
 
 class PaymentMethod(BaseTable, table=True):
@@ -19,12 +24,19 @@ class PaymentMethod(BaseTable, table=True):
 
 
 class Payment(BaseTable, table=True):
-    """Money received for an order. A wrong entry is soft-deleted, never edited."""
+    """Money received for an order. It counts as paid only once approved."""
 
     __tablename__ = "payments"
     __table_args__ = (
-        # one transfer cannot be counted twice
-        unique_active("uq_payments_transaction_active", "method_id", "transaction_id"),
+        # one transfer cannot be counted twice; a rejected entry frees its ID
+        Index(
+            "uq_payments_transaction_active",
+            "method_id",
+            "transaction_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND status <> 'rejected'"),
+        ),
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_payments_status"),
         CheckConstraint("amount > 0", name="ck_payments_amount"),
     )
 
@@ -37,3 +49,6 @@ class Payment(BaseTable, table=True):
     phone: Optional[str] = None
     note: Optional[str] = None
     created_by: int = Field(foreign_key="users.id")
+    status: str = PENDING
+    reviewed_by: Optional[int] = Field(default=None, foreign_key="users.id")
+    reviewed_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))

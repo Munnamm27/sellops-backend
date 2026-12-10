@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from tests.conftest import make_org, make_user
+from tests.conftest import make_org, make_user, role_uuid
 from tests.test_orders import move_to, order, shop
 
 API = "/api/v1"
@@ -18,6 +18,22 @@ def pay(client, headers, placed, using, amount, **fields):
     return client.post(f"{API}/orders/{placed['uuid']}/payments", headers=headers, json=body)
 
 
+def review(client, headers, placed, payment, action):
+    url = f"{API}/orders/{placed['uuid']}/payments/{payment}/{action}"
+    return client.post(url, headers=headers)
+
+
+def edit(client, headers, placed, payment, using, amount, **fields):
+    body = {"method_uuid": using["uuid"], "amount": amount, **fields}
+    url = f"{API}/orders/{placed['uuid']}/payments/{payment}/edit"
+    return client.put(url, headers=headers, json=body)
+
+
+def pay_and_approve(client, headers, placed, using, amount):
+    recorded = pay(client, headers, placed, using, amount).json()
+    return review(client, headers, placed, recorded["payments"][-1]["uuid"], "approve").json()
+
+
 def setup(client, superadmin):
     """An owner and an order with a total of 150: one watch at 90 plus 60 delivery."""
     owner, watch, _ = shop(client, superadmin)
@@ -29,13 +45,13 @@ def test_part_payments_add_up_and_never_exceed_the_total(client, superadmin):
     cash = method(client, owner)
     assert (placed["paid"], placed["due"], placed["payment_status"]) == ("0.00", "150.00", "unpaid")
 
-    part = pay(client, owner, placed, cash, "60").json()
+    part = pay_and_approve(client, owner, placed, cash, "60")
     assert (part["paid"], part["due"], part["payment_status"]) == ("60.00", "90.00", "partial")
     too_much = pay(client, owner, placed, cash, "90.01")
     assert too_much.status_code == 400 and "90.00" in too_much.json()["detail"]
     assert pay(client, owner, placed, cash, "0").status_code == 422
     assert pay(client, owner, placed, cash, "-5").status_code == 422
-    full = pay(client, owner, placed, cash, "90").json()
+    full = pay_and_approve(client, owner, placed, cash, "90")
     assert (full["due"], full["payment_status"], len(full["payments"])) == ("0.00", "paid", 2)
 
     url = f"{API}/orders/{placed['uuid']}/payments/{full['payments'][0]['uuid']}"
@@ -111,3 +127,84 @@ def test_payment_permissions_and_isolation(client, superadmin):
     assert client.delete(f"{METHODS}/{cash['uuid']}", headers=beta).status_code == 404
     assert pay(client, beta, placed, method(client, beta), "10").status_code == 404
     assert client.delete(url, headers=beta).status_code == 404
+
+
+def test_a_payment_counts_only_after_approval(client, superadmin):
+    owner, _, placed = setup(client, superadmin)
+    cash = method(client, owner)
+
+    waiting = pay(client, owner, placed, cash, "100").json()
+    assert (waiting["paid"], waiting["pending"], waiting["due"]) == ("0.00", "100.00", "150.00")
+    assert waiting["payment_status"] == "unpaid" and waiting["payments"][0]["status"] == "pending"
+    # the pending amount is spoken for
+    assert pay(client, owner, placed, cash, "51").status_code == 400
+
+    first = waiting["payments"][0]["uuid"]
+    done = review(client, owner, placed, first, "approve").json()
+    assert (done["paid"], done["pending"], done["payment_status"]) == ("100.00", "0.00", "partial")
+    assert done["payments"][0]["reviewed_by"] == "Owner"
+    # decided once
+    assert review(client, owner, placed, first, "approve").status_code == 400
+    assert review(client, owner, placed, first, "reject").status_code == 400
+    assert edit(client, owner, placed, first, cash, "1").status_code == 400
+
+
+def test_rejected_payment_is_not_counted_and_frees_its_transaction_id(client, superadmin):
+    owner, _, placed = setup(client, superadmin)
+    bkash = method(client, owner, "bKash", requires_transaction_id=True)
+    waiting = pay(client, owner, placed, bkash, "150", transaction_id="T1").json()
+
+    rejected = review(client, owner, placed, waiting["payments"][0]["uuid"], "reject").json()
+    assert (rejected["paid"], rejected["pending"], rejected["due"]) == ("0.00", "0.00", "150.00")
+    assert rejected["payments"][0]["status"] == "rejected"
+    assert review(client, owner, placed, waiting["payments"][0]["uuid"], "approve").status_code == 400
+    assert pay(client, owner, placed, bkash, "150", transaction_id="T1").status_code == 201
+
+
+def test_a_pending_payment_can_be_edited_with_the_same_checks(client, superadmin):
+    owner, _, placed = setup(client, superadmin)
+    cash = method(client, owner)
+    bkash = method(client, owner, "bKash", requires_transaction_id=True)
+    pay(client, owner, placed, bkash, "10", transaction_id="USED")
+    payment = pay(client, owner, placed, cash, "20").json()["payments"][1]["uuid"]
+
+    assert edit(client, owner, placed, payment, cash, "141").status_code == 400  # 10 is taken
+    assert edit(client, owner, placed, payment, bkash, "20").status_code == 422
+    assert edit(client, owner, placed, payment, bkash, "20", transaction_id="used").status_code == 409
+    changed = edit(client, owner, placed, payment, bkash, "140", transaction_id="new").json()
+    row = changed["payments"][1]
+    assert (row["amount"], row["method_name"], row["transaction_id"], row["status"]) == (
+        "140.00", "bKash", "NEW", "pending",
+    )
+    # saving again with its own transaction ID is not a repeat
+    assert edit(client, owner, placed, payment, bkash, "140", transaction_id="new").status_code == 200
+
+
+def test_cancelled_order_payments_can_only_be_rejected(client, superadmin):
+    owner, _, placed = setup(client, superadmin)
+    cash = method(client, owner)
+    payment = pay(client, owner, placed, cash, "10").json()["payments"][0]["uuid"]
+    move_to(client, owner, placed, "cancelled")
+
+    assert review(client, owner, placed, payment, "approve").status_code == 400
+    assert edit(client, owner, placed, payment, cash, "5").status_code == 400
+    assert review(client, owner, placed, payment, "reject").status_code == 200
+
+
+def test_approve_reject_and_edit_need_their_own_permission(client, superadmin):
+    owner, _, placed = setup(client, superadmin)
+    cash = method(client, owner)
+    _, staff = make_user(client, owner, "Staff", "01700000001")
+    role = f"{API}/roles/{role_uuid(client, owner, 'Staff')}/permissions"
+    actions = {
+        "approve": lambda who, p: review(client, who, placed, p, "approve"),
+        "reject": lambda who, p: review(client, who, placed, p, "reject"),
+        "edit": lambda who, p: edit(client, who, placed, p, cash, "1"),
+    }
+    for name, act in actions.items():
+        payment = pay(client, owner, placed, cash, "1").json()["payments"][-1]["uuid"]
+        others = [f"payment.{other}" for other in actions if other != name]
+        client.put(role, headers=owner, json={"permissions": ["order.view", *others]})
+        assert act(staff, payment).status_code == 403
+        client.put(role, headers=owner, json={"permissions": ["order.view", f"payment.{name}"]})
+        assert act(staff, payment).status_code == 200

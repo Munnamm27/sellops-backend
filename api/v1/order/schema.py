@@ -53,7 +53,11 @@ class OrderItemRead(BaseModel):
 
 class PaymentRead(BaseModel):
     uuid: str
+    method_uuid: str
     method_name: str
+    status: Literal["pending", "approved", "rejected"]
+    reviewed_by: Optional[str]
+    reviewed_at: Optional[datetime]
     amount: Decimal
     transaction_id: Optional[str]
     phone: Optional[str]
@@ -77,6 +81,7 @@ class OrderRead(BaseModel):
     total: Decimal
     items: List[OrderItemRead]
     paid: Decimal
+    pending: Decimal  # recorded, waiting for approval
     due: Decimal
     payment_status: Literal["unpaid", "partial", "paid"]
     payments: List[PaymentRead]

@@ -32,6 +32,9 @@ DEFAULT_ROLES = {
         "payment_method.delete",
         "payment.create",
         "payment.delete",
+        "payment.approve",
+        "payment.reject",
+        "payment.edit",
     ],
     "Staff": [
         "organization.view",

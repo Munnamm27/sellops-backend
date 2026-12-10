@@ -61,6 +61,37 @@ def add_payment(
     return crud.add_payment(session, current_user, order_uuid, **data.model_dump())
 
 
+@payment_router.post("/{payment_uuid}/approve", response_model=OrderRead)
+def approve_payment(
+    order_uuid: str,
+    payment_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("payment.approve")),
+):
+    return crud.approve_payment(session, current_user, order_uuid, payment_uuid)
+
+
+@payment_router.post("/{payment_uuid}/reject", response_model=OrderRead)
+def reject_payment(
+    order_uuid: str,
+    payment_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("payment.reject")),
+):
+    return crud.reject_payment(session, current_user, order_uuid, payment_uuid)
+
+
+@payment_router.put("/{payment_uuid}/edit", response_model=OrderRead)
+def edit_payment(
+    order_uuid: str,
+    payment_uuid: str,
+    data: PaymentCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("payment.edit")),
+):
+    return crud.edit_payment(session, current_user, order_uuid, payment_uuid, **data.model_dump())
+
+
 @payment_router.delete("/{payment_uuid}", response_model=OrderRead)
 def remove_payment(
     order_uuid: str,
