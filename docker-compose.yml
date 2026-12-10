@@ -1,0 +1,12 @@
+services:
+  backend:
+    container_name: sellops_backend
+    build: .
+    env_file: .env
+    environment:
+      # Postgres runs outside this compose file, published on the host
+      POSTGRES_HOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
