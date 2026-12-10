@@ -18,11 +18,11 @@ Or with Docker: `docker compose up --build`, then `docker compose exec backend p
 
 ## Test
 
-Tests wipe their database, so its name must end in `_test`:
-
 ```bash
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5527/sellops_test pytest
+pytest
 ```
+
+Uses the Postgres server from `.env` with a separate `sellops_test` database, which is wiped on every run. Set `TEST_DATABASE_URL` to use another one (its name must end in `_test`).
 
 ## Layout
 

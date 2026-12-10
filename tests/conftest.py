@@ -1,9 +1,9 @@
 import os
 
 # Tests wipe their database, so they only ever use one whose name ends in _test.
-os.environ["DATABASE_URL"] = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql://postgres@localhost:55432/sellops_test"
-)
+# By default: the Postgres server from .env, database sellops_test.
+os.environ["POSTGRES_DB"] = "sellops_test"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
 os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-test"
 os.environ["SUPERADMIN_EMAIL"] = "root@example.com"
 os.environ["SUPERADMIN_PASSWORD"] = "root-password"
