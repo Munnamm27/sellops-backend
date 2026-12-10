@@ -1,13 +1,22 @@
 from typing import List, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a bad .env must not print secrets into logs
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
-    database_url: str
+    postgres_host: str = "localhost"
+    postgres_port: int = 5527
+    postgres_user: str = "postgres"
+    postgres_password: str = ""
+    postgres_db: str = "sellops"
+    # overrides the POSTGRES_* values when set
+    database_url: Optional[str] = None
+
     jwt_secret: str = Field(min_length=32)
     access_token_minutes: int = 15
     refresh_token_days: int = 30
@@ -15,6 +24,20 @@ class Settings(BaseSettings):
 
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None
+
+    @model_validator(mode="after")
+    def build_database_url(self):
+        if not self.database_url:
+            # URL.create escapes special characters in the password
+            self.database_url = URL.create(
+                "postgresql",
+                username=self.postgres_user,
+                password=self.postgres_password or None,
+                host=self.postgres_host,
+                port=self.postgres_port,
+                database=self.postgres_db,
+            ).render_as_string(hide_password=False)
+        return self
 
 
 settings = Settings()
