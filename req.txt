@@ -9,3 +9,6 @@ pyjwt
 argon2-cffi
 pytest
 httpx
+boto3
+pillow
+python-multipart

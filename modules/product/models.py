@@ -15,7 +15,7 @@ class Product(BaseTable, table=True):
     subcategory_id: Optional[int] = Field(default=None, foreign_key="subcategories.id", index=True)
     name: str
     description: Optional[str] = None
-    image_url: Optional[str] = None
+    image: Optional[str] = None  # file name in the bucket: <uuid>.png
     is_active: bool = True
 
 

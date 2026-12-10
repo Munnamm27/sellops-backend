@@ -13,8 +13,6 @@ Sku = Annotated[
     Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]],
     AfterValidator(lambda value: value or None),  # "" would collide as a duplicate SKU
 ]
-# only web addresses: the frontend puts this straight into an <img>
-ImageUrl = Optional[Annotated[str, StringConstraints(pattern=r"^https?://\S+$", max_length=500)]]
 
 
 class VariantCreate(BaseModel):
@@ -39,7 +37,6 @@ class VariantUpdate(BaseModel):
 class ProductCreate(BaseModel):
     name: Name
     description: Text = None
-    image_url: ImageUrl = None
     is_active: bool = True
     category_uuid: Optional[str] = None
     subcategory_uuid: Optional[str] = None
@@ -49,7 +46,6 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     name: Name = None
     description: Text = None
-    image_url: ImageUrl = None
     is_active: bool = None
     category_uuid: Optional[str] = None
     subcategory_uuid: Optional[str] = None
@@ -72,7 +68,8 @@ class ProductRead(BaseModel):
     uuid: str
     name: str
     description: Optional[str]
-    image_url: Optional[str]
+    image: Optional[str]  # stored file name
+    image_url: Optional[str]  # temporary link to display it
     is_active: bool
     category: Optional[NamedRef]
     subcategory: Optional[NamedRef]

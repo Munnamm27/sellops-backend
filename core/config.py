@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     refresh_token_days: int = 30
     cors_origins: List[str] = ["http://localhost:5173"]
 
+    # Cloudflare R2, for product images
+    r2_account_id: Optional[str] = None
+    r2_bucket: Optional[str] = None
+    r2_access_key_id: Optional[str] = None
+    r2_secret_access_key: Optional[str] = None
+
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None
 

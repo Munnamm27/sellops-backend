@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile
 from sqlmodel import Session
 
 import modules.product.crud as crud
@@ -13,6 +13,7 @@ from api.v1.product.schema import (
     VariantUpdate,
 )
 from core.database import get_session
+from core.storage import MAX_BYTES
 from modules.auth.dependencies import require_permission
 from modules.user.models import User
 
@@ -77,6 +78,27 @@ def delete_product(
     current_user: User = Depends(require_permission("product.delete")),
 ):
     return crud.delete_product(session, current_user.organization_id, uuid)
+
+
+@product_router.put("/{uuid}/image", response_model=ProductRead)
+def upload_image(
+    uuid: str,
+    file: UploadFile,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    # one byte over the limit is enough to know it is too big
+    data = file.file.read(MAX_BYTES + 1)
+    return crud.set_image(session, current_user.organization_id, uuid, data)
+
+
+@product_router.delete("/{uuid}/image", response_model=ProductRead)
+def remove_image(
+    uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    return crud.remove_image(session, current_user.organization_id, uuid)
 
 
 @product_router.post("/{uuid}/variants", response_model=ProductRead, status_code=201)

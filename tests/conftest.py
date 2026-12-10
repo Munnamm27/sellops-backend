@@ -7,6 +7,8 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
 os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-test"
 os.environ["SUPERADMIN_EMAIL"] = "root@example.com"
 os.environ["SUPERADMIN_PASSWORD"] = "root-password"
+for name in ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+    os.environ[name] = ""
 
 import pytest
 from alembic import command

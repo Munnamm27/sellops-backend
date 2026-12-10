@@ -9,6 +9,7 @@ from typing import List, Optional
 from fastapi import HTTPException
 from sqlmodel import Session
 
+from core import storage
 from core.pagination import paginate
 from core.soft_delete import select_active, soft_delete
 from modules.category import crud as category_crud
@@ -106,6 +107,27 @@ def update_product(session: Session, organization_id: int, product_uuid: str, ch
         )
 
     product.sqlmodel_update(changes)
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product_details(session, product)
+
+
+def set_image(session: Session, organization_id: int, product_uuid: str, data: bytes) -> dict:
+    get_product(session, product_uuid, organization_id)  # fail before uploading anything
+    name = storage.upload_image(data)  # outside the lock: the network can be slow
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    product.image = name
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product_details(session, product)
+
+
+def remove_image(session: Session, organization_id: int, product_uuid: str) -> dict:
+    """The file stays in the bucket, like soft-deleted rows stay in the database."""
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    product.image = None
     session.add(product)
     session.commit()
     session.refresh(product)
@@ -228,6 +250,7 @@ def _with_relations(session: Session, products: List[Product]) -> List[dict]:
     return [
         {
             **p.model_dump(),
+            "image_url": storage.image_url(p.image),
             "category": session.get(Category, p.category_id) if p.category_id else None,
             "subcategory": session.get(Subcategory, p.subcategory_id) if p.subcategory_id else None,
             "variants": [v for v in variants if v.product_id == p.id],
