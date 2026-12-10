@@ -1,0 +1,6 @@
+"""Every table, imported in one place so Alembic and tests see them all."""
+
+from modules.auth.models import RefreshToken
+from modules.organization.models import Organization
+from modules.role.models import Permission, Role, RolePermission
+from modules.user.models import User
