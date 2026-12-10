@@ -1,0 +1,236 @@
+"""Every write is one transaction: all checks and changes, then a single commit.
+
+Changes to a product or its variants first lock the product row, so two requests cannot
+(for example) each delete one of the last two variants.
+"""
+
+from typing import List, Optional
+
+from fastapi import HTTPException
+from sqlmodel import Session
+
+from core.pagination import paginate
+from core.soft_delete import select_active, soft_delete
+from modules.category import crud as category_crud
+from modules.category.models import Category, Subcategory
+from modules.product.models import Product, ProductVariant
+
+
+def get_product(session: Session, product_uuid: str, organization_id: int, lock: bool = False) -> Product:
+    statement = select_active(Product).where(
+        Product.uuid == product_uuid, Product.organization_id == organization_id
+    )
+    if lock:
+        statement = statement.with_for_update()
+    product = session.exec(statement).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+def product_details(session: Session, product: Product) -> dict:
+    return _with_relations(session, [product])[0]
+
+
+def list_products(
+    session: Session,
+    organization_id: int,
+    page: int,
+    limit: int,
+    search: Optional[str] = None,
+    category_uuid: Optional[str] = None,
+    subcategory_uuid: Optional[str] = None,
+) -> dict:
+    statement = select_active(Product).where(Product.organization_id == organization_id)
+    if search:
+        statement = statement.where(Product.name.icontains(search, autoescape=True))
+    if category_uuid:
+        category = category_crud.get_category(session, category_uuid, organization_id)
+        statement = statement.where(Product.category_id == category.id)
+    if subcategory_uuid:
+        subcategory = category_crud.get_subcategory(session, subcategory_uuid, organization_id)
+        statement = statement.where(Product.subcategory_id == subcategory.id)
+
+    result = paginate(session, statement.order_by(Product.id.desc()), page, limit)
+    result["items"] = _with_relations(session, result["items"])
+    return result
+
+
+def create_product(
+    session: Session,
+    organization_id: int,
+    variants: List[dict],
+    category_uuid: Optional[str] = None,
+    subcategory_uuid: Optional[str] = None,
+    **fields,
+) -> dict:
+    """The product and all its variants are saved together, or nothing is."""
+    category_id, subcategory_id = _place(session, organization_id, category_uuid, subcategory_uuid)
+    product = Product(
+        organization_id=organization_id,
+        category_id=category_id,
+        subcategory_id=subcategory_id,
+        **fields,
+    )
+    session.add(product)
+    session.flush()
+    for variant in variants:
+        _add_variant(session, product, variant)
+    session.commit()
+    session.refresh(product)
+    return product_details(session, product)
+
+
+def update_product(session: Session, organization_id: int, product_uuid: str, changes: dict) -> dict:
+    product = get_product(session, product_uuid, organization_id, lock=True)
+
+    if "category_uuid" in changes or "subcategory_uuid" in changes:
+        current = product_details(session, product)
+        old_category = current["category"].uuid if current["category"] else None
+        old_subcategory = current["subcategory"].uuid if current["subcategory"] else None
+
+        category_uuid = changes.get("category_uuid", old_category)
+        if "subcategory_uuid" in changes:
+            subcategory_uuid = changes["subcategory_uuid"]
+            # a new subcategory on its own brings its category with it
+            if subcategory_uuid and "category_uuid" not in changes:
+                category_uuid = None
+        else:
+            # moving to another category drops the old subcategory
+            subcategory_uuid = old_subcategory if category_uuid == old_category else None
+        changes.pop("category_uuid", None)
+        changes.pop("subcategory_uuid", None)
+
+        product.category_id, product.subcategory_id = _place(
+            session, organization_id, category_uuid, subcategory_uuid
+        )
+
+    product.sqlmodel_update(changes)
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product_details(session, product)
+
+
+def delete_product(session: Session, organization_id: int, product_uuid: str) -> dict:
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    for variant in _variants(session, [product.id]):
+        soft_delete(session, variant)
+    soft_delete(session, product)
+    session.commit()
+    return {"message": "Product deleted"}
+
+
+def create_variant(session: Session, organization_id: int, product_uuid: str, data: dict) -> dict:
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    _add_variant(session, product, data)
+    session.commit()
+    return product_details(session, product)
+
+
+def update_variant(
+    session: Session, organization_id: int, product_uuid: str, variant_uuid: str, changes: dict
+) -> dict:
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    variant = _get_variant(session, product, variant_uuid)
+    if changes.get("name", variant.name) != variant.name:
+        _ensure_variant_name_free(session, product.id, changes["name"])
+    if changes.get("sku") and changes["sku"] != variant.sku:
+        _ensure_sku_free(session, organization_id, changes["sku"])
+    variant.sqlmodel_update(changes)
+    session.add(variant)
+    session.commit()
+    return product_details(session, product)
+
+
+def delete_variant(
+    session: Session, organization_id: int, product_uuid: str, variant_uuid: str
+) -> dict:
+    product = get_product(session, product_uuid, organization_id, lock=True)
+    variant = _get_variant(session, product, variant_uuid)
+    if len(_variants(session, [product.id])) == 1:
+        raise HTTPException(status_code=400, detail="A product needs at least one variant")
+    soft_delete(session, variant)
+    session.commit()
+    return product_details(session, product)
+
+
+def _place(
+    session: Session,
+    organization_id: int,
+    category_uuid: Optional[str],
+    subcategory_uuid: Optional[str],
+):
+    """Returns (category_id, subcategory_id), share-locked until the caller commits."""
+    category = subcategory = None
+    if category_uuid:
+        category = category_crud.get_category(
+            session, category_uuid, organization_id, category_crud.SHARE
+        )
+    if subcategory_uuid:
+        subcategory = category_crud.get_subcategory(
+            session, subcategory_uuid, organization_id, category_crud.SHARE
+        )
+        if category and subcategory.category_id != category.id:
+            raise HTTPException(status_code=422, detail="Subcategory is not in this category")
+        return subcategory.category_id, subcategory.id
+    return (category.id if category else None), None
+
+
+def _variants(session: Session, product_ids: List[int]):
+    return session.exec(
+        select_active(ProductVariant)
+        .where(ProductVariant.product_id.in_(product_ids))
+        .order_by(ProductVariant.id)
+    ).all()
+
+
+def _get_variant(session: Session, product: Product, variant_uuid: str) -> ProductVariant:
+    variant = session.exec(
+        select_active(ProductVariant).where(
+            ProductVariant.uuid == variant_uuid, ProductVariant.product_id == product.id
+        )
+    ).first()
+    if not variant:
+        raise HTTPException(status_code=404, detail="Variant not found")
+    return variant
+
+
+def _add_variant(session: Session, product: Product, data: dict) -> None:
+    """Does not commit."""
+    _ensure_variant_name_free(session, product.id, data["name"])
+    if data.get("sku"):
+        _ensure_sku_free(session, product.organization_id, data["sku"])
+    session.add(
+        ProductVariant(organization_id=product.organization_id, product_id=product.id, **data)
+    )
+    session.flush()
+
+
+def _ensure_variant_name_free(session: Session, product_id: int, name: str) -> None:
+    statement = select_active(ProductVariant).where(
+        ProductVariant.product_id == product_id, ProductVariant.name == name
+    )
+    if session.exec(statement).first():
+        raise HTTPException(status_code=409, detail=f"This product already has a variant '{name}'")
+
+
+def _ensure_sku_free(session: Session, organization_id: int, sku: str) -> None:
+    statement = select_active(ProductVariant).where(
+        ProductVariant.organization_id == organization_id, ProductVariant.sku == sku
+    )
+    if session.exec(statement).first():
+        raise HTTPException(status_code=409, detail=f"SKU '{sku}' is already used")
+
+
+def _with_relations(session: Session, products: List[Product]) -> List[dict]:
+    variants = _variants(session, [p.id for p in products])
+    return [
+        {
+            **p.model_dump(),
+            "category": session.get(Category, p.category_id) if p.category_id else None,
+            "subcategory": session.get(Subcategory, p.subcategory_id) if p.subcategory_id else None,
+            "variants": [v for v in variants if v.product_id == p.id],
+        }
+        for p in products
+    ]

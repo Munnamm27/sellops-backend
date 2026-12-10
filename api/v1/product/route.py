@@ -1,0 +1,113 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlmodel import Session
+
+import modules.product.crud as crud
+from api.v1.product.schema import (
+    ProductCreate,
+    ProductPage,
+    ProductRead,
+    ProductUpdate,
+    VariantCreate,
+    VariantUpdate,
+)
+from core.database import get_session
+from modules.auth.dependencies import require_permission
+from modules.user.models import User
+
+product_router = APIRouter(prefix="/products", tags=["Products"])
+
+
+@product_router.get("", response_model=ProductPage)
+def read_products(
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=100),
+    category_uuid: Optional[str] = None,
+    subcategory_uuid: Optional[str] = None,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.view")),
+):
+    return crud.list_products(
+        session,
+        current_user.organization_id,
+        page,
+        limit,
+        search,
+        category_uuid,
+        subcategory_uuid,
+    )
+
+
+@product_router.get("/{uuid}", response_model=ProductRead)
+def read_product(
+    uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.view")),
+):
+    product = crud.get_product(session, uuid, current_user.organization_id)
+    return crud.product_details(session, product)
+
+
+@product_router.post("", response_model=ProductRead, status_code=201)
+def create_product(
+    data: ProductCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.create")),
+):
+    return crud.create_product(session, current_user.organization_id, **data.model_dump())
+
+
+@product_router.patch("/{uuid}", response_model=ProductRead)
+def update_product(
+    uuid: str,
+    data: ProductUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    changes = data.model_dump(exclude_unset=True)
+    return crud.update_product(session, current_user.organization_id, uuid, changes)
+
+
+@product_router.delete("/{uuid}")
+def delete_product(
+    uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.delete")),
+):
+    return crud.delete_product(session, current_user.organization_id, uuid)
+
+
+@product_router.post("/{uuid}/variants", response_model=ProductRead, status_code=201)
+def create_variant(
+    uuid: str,
+    data: VariantCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    return crud.create_variant(session, current_user.organization_id, uuid, data.model_dump())
+
+
+@product_router.patch("/{uuid}/variants/{variant_uuid}", response_model=ProductRead)
+def update_variant(
+    uuid: str,
+    variant_uuid: str,
+    data: VariantUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    changes = data.model_dump(exclude_unset=True)
+    return crud.update_variant(
+        session, current_user.organization_id, uuid, variant_uuid, changes
+    )
+
+
+@product_router.delete("/{uuid}/variants/{variant_uuid}", response_model=ProductRead)
+def delete_variant(
+    uuid: str,
+    variant_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("product.update")),
+):
+    return crud.delete_variant(session, current_user.organization_id, uuid, variant_uuid)

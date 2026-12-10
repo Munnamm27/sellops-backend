@@ -8,7 +8,11 @@ def test_me_lists_permissions_and_endpoints_enforce_them(client, superadmin):
     _, staff = make_user(client, owner, "Staff", "01700000001")
 
     assert "user.create" in client.get(f"{API}/auth/me", headers=owner).json()["permissions"]
-    assert client.get(f"{API}/auth/me", headers=staff).json()["permissions"] == ["organization.view"]
+    assert client.get(f"{API}/auth/me", headers=staff).json()["permissions"] == [
+        "category.view",
+        "organization.view",
+        "product.view",
+    ]
 
     assert client.get(f"{API}/users", headers=owner).status_code == 200
     assert client.get(f"{API}/users", headers=staff).status_code == 403
