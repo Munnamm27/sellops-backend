@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile
 from sqlmodel import Session
 
 import modules.product.crud as crud
@@ -86,12 +86,16 @@ def delete_product(
 def upload_image(
     uuid: str,
     file: UploadFile,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("product.update")),
 ):
     # one byte over the limit is enough to know it is too big
     data = file.file.read(MAX_BYTES + 1)
-    return crud.set_image(session, current_user.organization_id, uuid, data)
+    product = crud.set_image(session, current_user.organization_id, uuid, data)
+    # Replicate takes seconds, so the upload does not wait for it
+    background_tasks.add_task(crud.save_embedding, product["id"], product["image"], data)
+    return product
 
 
 @product_router.delete("/{uuid}/image", response_model=ProductRead)

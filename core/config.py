@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     r2_access_key_id: Optional[str] = None
     r2_secret_access_key: Optional[str] = None
 
+    # image embeddings for product search
+    replicate_api_token: Optional[str] = None
+
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None
 

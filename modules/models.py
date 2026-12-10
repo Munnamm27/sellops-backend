@@ -5,7 +5,7 @@ from modules.category.models import Category, Subcategory
 from modules.order.models import DeliveryCharge, Order, OrderItem
 from modules.organization.models import Organization
 from modules.payment.models import Payment, PaymentMethod
-from modules.product.models import Product, ProductVariant
+from modules.product.models import Product, ProductImageEmbedding, ProductVariant
 from modules.role.models import Permission, Role, RolePermission
 from modules.stock.models import StockMovement
 from modules.user.models import User

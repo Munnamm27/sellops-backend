@@ -7,14 +7,15 @@ Changes to a product or its variants first lock the product row, so two requests
 from typing import List, Optional
 
 from fastapi import HTTPException
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from core import storage
+from core import embeddings, storage
+from core.database import engine
 from core.pagination import paginate
 from core.soft_delete import select_active, soft_delete
 from modules.category import crud as category_crud
 from modules.category.models import Category, Subcategory
-from modules.product.models import Product, ProductVariant
+from modules.product.models import Product, ProductImageEmbedding, ProductVariant
 from modules.stock import crud as stock_crud
 from modules.stock.models import OPENING
 
@@ -121,6 +122,7 @@ def set_image(session: Session, organization_id: int, product_uuid: str, data: b
     name = storage.upload_image(data)  # outside the lock: the network can be slow
     product = get_product(session, product_uuid, organization_id, lock=True)
     product.image = name
+    _drop_embedding(session, product.id)
     session.add(product)
     session.commit()
     session.refresh(product)
@@ -131,10 +133,44 @@ def remove_image(session: Session, organization_id: int, product_uuid: str) -> d
     """The file stays in the bucket, like soft-deleted rows stay in the database."""
     product = get_product(session, product_uuid, organization_id, lock=True)
     product.image = None
+    _drop_embedding(session, product.id)
     session.add(product)
     session.commit()
     session.refresh(product)
     return product_details(session, product)
+
+
+def save_embedding(product_id: int, image: str, data: bytes) -> bool:
+    """Runs after the upload response, in its own session.
+    Skipped if the image changed meanwhile."""
+    vector = embeddings.embed_image(data)
+    if vector is None:
+        return False
+    with Session(engine) as session:
+        statement = select(Product).where(Product.id == product_id).with_for_update()
+        product = session.exec(statement).first()
+        if not product or product.deleted_at or product.image != image:
+            return False
+        _drop_embedding(session, product.id)
+        session.add(
+            ProductImageEmbedding(
+                organization_id=product.organization_id,
+                product_id=product.id,
+                image=image,
+                model=embeddings.MODEL,
+                embedding=vector,
+            )
+        )
+        session.commit()
+        return True
+
+
+def _drop_embedding(session: Session, product_id: int) -> None:
+    statement = select_active(ProductImageEmbedding).where(
+        ProductImageEmbedding.product_id == product_id
+    )
+    for row in session.exec(statement).all():
+        soft_delete(session, row)
 
 
 def delete_product(session: Session, organization_id: int, product_uuid: str) -> dict:
@@ -143,6 +179,7 @@ def delete_product(session: Session, organization_id: int, product_uuid: str) ->
     _ensure_not_reserved(variants)
     for variant in variants:
         soft_delete(session, variant)
+    _drop_embedding(session, product.id)
     soft_delete(session, product)
     session.commit()
     return {"message": "Product deleted"}

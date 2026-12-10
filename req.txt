@@ -12,3 +12,6 @@ httpx
 boto3
 pillow
 python-multipart
+replicate
+pgvector
+numpy

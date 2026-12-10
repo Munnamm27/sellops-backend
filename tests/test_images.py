@@ -68,3 +68,62 @@ def test_upload_without_storage_configured(client, superadmin):
     _, owner = make_org(client, superadmin, "alpha")
     url = f"{API}/products/{make_product(client, owner)['uuid']}/image"
     assert client.put(url, headers=owner, files={"file": ("x.jpg", jpeg())}).status_code == 503
+
+
+def test_an_uploaded_image_gets_an_embedding_that_follows_the_image(client, superadmin, monkeypatch):
+    from sqlmodel import Session
+
+    from core import embeddings
+    from core.database import engine
+    from core.soft_delete import select_active
+    from modules.product.models import ProductImageEmbedding
+
+    sent = []
+    monkeypatch.setattr(storage, "is_configured", lambda: True)
+    monkeypatch.setattr(storage, "_client", lambda: FakeBucket())
+    monkeypatch.setattr(embeddings, "embed_image", lambda data: sent.append(data) or [0.5] * embeddings.DIMENSIONS)
+    _, owner = make_org(client, superadmin, "alpha")
+    product = make_product(client, owner)
+    url = f"{API}/products/{product['uuid']}/image"
+
+    def active():
+        with Session(engine) as session:
+            return [(r.image, r.model, len(r.embedding)) for r in session.exec(select_active(ProductImageEmbedding)).all()]
+
+    first = client.put(url, headers=owner, files={"file": ("a.jpg", jpeg())}).json()["image"]
+    assert active() == [(first, "openai/clip", 768)] and len(sent) == 1
+    second = client.put(url, headers=owner, files={"file": ("b.jpg", jpeg())}).json()["image"]
+    assert active() == [(second, "openai/clip", 768)]
+
+    monkeypatch.setattr(embeddings, "embed_image", lambda data: None)  # Replicate down
+    assert client.put(url, headers=owner, files={"file": ("c.jpg", jpeg())}).status_code == 200
+    assert active() == []
+    client.delete(url, headers=owner)
+    assert active() == []
+
+
+def test_embedding_waits_out_the_rate_limit_and_gives_up_quietly(monkeypatch):
+    from replicate.exceptions import ReplicateError
+
+    from core import embeddings
+
+    calls = []
+
+    class Client:
+        def __init__(self, api_token):
+            pass
+
+        def run(self, model, input):
+            calls.append(model)
+            if len(calls) < 3:
+                raise ReplicateError(status=429)
+            return {"embedding": [0.1] * embeddings.DIMENSIONS}
+
+    monkeypatch.setattr(embeddings.settings, "replicate_api_token", "token")
+    monkeypatch.setattr(embeddings.replicate, "Client", Client)
+    monkeypatch.setattr(embeddings.time, "sleep", lambda seconds: None)
+    assert len(embeddings.embed_image(b"png")) == 768 and calls == ["openai/clip"] * 3
+
+    calls.clear()
+    Client.run = lambda self, model, input: calls.append(model) or (_ for _ in ()).throw(ReplicateError(status=429))
+    assert embeddings.embed_image(b"png") is None and len(calls) == 3

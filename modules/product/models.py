@@ -1,10 +1,12 @@
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Optional
+from typing import Any, Optional
 
-from sqlalchemy import CheckConstraint
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import CheckConstraint, Column, Index
 from sqlmodel import Field
 
 from core.base_model import BaseTable, unique_active
+from core.embeddings import DIMENSIONS
 
 
 class Product(BaseTable, table=True):
@@ -52,3 +54,24 @@ class ProductVariant(BaseTable, table=True):
     def final_price(self) -> Decimal:
         discounted = self.price * (100 - self.discount_percent) / 100
         return discounted.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+class ProductImageEmbedding(BaseTable, table=True):
+    """CLIP embedding of a product's current image; replaced when the image changes."""
+
+    __tablename__ = "product_image_embeddings"
+    __table_args__ = (
+        unique_active("uq_product_image_embeddings_product_active", "product_id"),
+        Index(
+            "ix_product_image_embeddings_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    organization_id: int = Field(foreign_key="organizations.id", index=True)
+    product_id: int = Field(foreign_key="products.id", index=True)
+    image: str  # the file it was made from
+    model: str
+    embedding: Any = Field(sa_column=Column(Vector(DIMENSIONS), nullable=False))
