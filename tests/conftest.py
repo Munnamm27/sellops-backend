@@ -45,3 +45,41 @@ def login(client, identifier, password):
 
 def bearer(tokens):
     return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+@pytest.fixture
+def superadmin(client):
+    return bearer(login(client, "root@example.com", "root-password"))
+
+
+def make_org(client, superadmin, slug):
+    """Creates an organization and returns (organization, owner auth headers)."""
+    email = f"owner@{slug}.com"
+    response = client.post(
+        "/api/v1/organizations",
+        headers=superadmin,
+        json={"name": slug, "owner": {"name": "Owner", "email": email, "password": "owner-password"}},
+    )
+    assert response.status_code == 201, response.text
+    return response.json(), bearer(login(client, email, "owner-password"))
+
+
+def role_uuid(client, headers, name):
+    roles = client.get("/api/v1/roles", headers=headers).json()
+    return next(r["uuid"] for r in roles if r["name"] == name)
+
+
+def make_user(client, owner, role, phone):
+    """Creates a user with the named role and returns (user, auth headers)."""
+    response = client.post(
+        "/api/v1/users",
+        headers=owner,
+        json={
+            "name": role,
+            "phone": phone,
+            "password": "user-password",
+            "role_uuid": role_uuid(client, owner, role),
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json(), bearer(login(client, phone, "user-password"))

@@ -1,6 +1,8 @@
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
+
+from api.v1.common import NamedRef
 
 
 class LoginRequest(BaseModel):
@@ -21,13 +23,6 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
-
-
-class NamedRef(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    uuid: str
-    name: str
 
 
 class MeRead(BaseModel):

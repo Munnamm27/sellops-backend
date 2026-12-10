@@ -1,6 +1,13 @@
 from fastapi import APIRouter
 
 from api.v1.auth.route import auth_router
+from api.v1.organization.route import organization_router
+from api.v1.role.route import permission_router, role_router
+from api.v1.user.route import user_router
 
 v1_router = APIRouter(prefix="/api/v1")
 v1_router.include_router(auth_router)
+v1_router.include_router(organization_router)
+v1_router.include_router(user_router)
+v1_router.include_router(role_router)
+v1_router.include_router(permission_router)
