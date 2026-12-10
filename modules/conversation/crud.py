@@ -6,12 +6,14 @@ from fastapi import HTTPException
 from sqlalchemy import distinct, func, or_
 from sqlmodel import Session, select
 
+from core import storage
 from core.base_model import utcnow
 from core.pagination import paginate
 from core.soft_delete import select_active
 from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage
 from modules.order.models import Order
+from modules.product.models import Product
 from modules.user.models import User
 
 
@@ -64,6 +66,10 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
         )
     ]
     rows += [ConversationMessage(conversation_id=conversation.id, role="bot", text=text, created_at=now) for text in data["replies"]]
+    rows += [
+        ConversationMessage(conversation_id=conversation.id, role="bot", image=name, created_at=now)
+        for name in _product_images(session, actor.organization_id, data["reply_images"])
+    ]
     # the usage belongs to the reply it produced; a silent turn keeps it on the customer's message
     last = rows[-1]
     last.model, last.input_tokens, last.output_tokens, last.cost = usage["model"], usage["input_tokens"], usage["output_tokens"], cost
@@ -73,7 +79,7 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
     conversation.channel = data["channel"]
     conversation.customer_name = data["customer_name"] or conversation.customer_name
     conversation.customer_phone = data["customer_phone"] or conversation.customer_phone
-    conversation.last_message = last.text or ("(photo)" if last.image_url else None)
+    conversation.last_message = last.text or ("(photo)" if last.image_url or last.image else None)
     conversation.last_message_at = now
     conversation.input_tokens += usage["input_tokens"]
     conversation.output_tokens += usage["output_tokens"]
@@ -82,6 +88,15 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
     session.commit()
     session.refresh(conversation)
     return details(session, conversation)
+
+
+def _product_images(session: Session, organization_id: int, names: list) -> list:
+    """Only this shop's product photos, in the order sent; one that changed since the search is left out."""
+    if not names:
+        return []
+    products = session.exec(select_active(Product).where(Product.organization_id == organization_id, Product.image.in_(names))).all()
+    known = {p.image for p in products}
+    return [name for name in names if name in known]
 
 
 def list_conversations(
@@ -119,7 +134,8 @@ def list_messages(session: Session, organization_id: int, conversation_uuid: str
 
 def message_details(session: Session, message: ConversationMessage) -> dict:
     order = session.get(Order, message.order_id) if message.order_id else None
-    return {**message.model_dump(), "order_uuid": order.uuid if order else None}
+    image_url = storage.image_url(message.image) if message.image else message.image_url
+    return {**message.model_dump(), "image_url": image_url, "order_uuid": order.uuid if order else None}
 
 
 def stats(session: Session, organization_id: int, date_from: datetime, date_to: datetime) -> dict:

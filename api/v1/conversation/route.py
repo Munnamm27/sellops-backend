@@ -1,11 +1,12 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from sqlmodel import Session
 
 import modules.conversation.crud as crud
-from api.v1.conversation.schema import ConversationList, ConversationRead, ConversationStats, MessageList, TurnCreate
+from api.v1.conversation.schema import ChatPhoto, ConversationList, ConversationRead, ConversationStats, MessageList, TurnCreate
+from core import storage
 from core.database import get_session
 from modules.auth.dependencies import require_permission
 from modules.user.models import User
@@ -58,3 +59,11 @@ def record_turn(
     current_user: User = Depends(require_permission("conversation.create")),
 ):
     return crud.record_turn(session, current_user, data.model_dump())
+
+
+@conversation_router.post("/photos", response_model=ChatPhoto, status_code=201)
+def upload_photo(file: UploadFile, current_user: User = Depends(require_permission("facebook_page.view"))):
+    """The test chat's "customer" photo: stored like product images so the AI can download it."""
+    # shortcut: the link expires in a day, so old test-chat photos stop showing in Conversations; fine for testing
+    name = storage.upload_image(file.file.read(storage.MAX_BYTES + 1))
+    return {"image_url": storage.image_url(name)}

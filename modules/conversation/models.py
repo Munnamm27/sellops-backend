@@ -33,7 +33,8 @@ class ConversationMessage(BaseTable, table=True):
     conversation_id: int = Field(foreign_key="conversations.id", index=True)
     role: str  # customer or bot
     text: Optional[str] = None
-    image_url: Optional[str] = None
+    image_url: Optional[str] = None  # the customer's photo, as Messenger linked it
+    image: Optional[str] = None  # on bot replies: a product photo's stored file name (see core.storage)
     intent: Optional[str] = None  # on customer messages: how the router read it
     # on bot replies: every LLM call of the turn that produced it (router, form filling, reply...)
     model: Optional[str] = None

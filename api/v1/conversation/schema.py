@@ -32,6 +32,8 @@ class TurnCreate(BaseModel):
     intent: Short = None
     customer_name: Short = None
     customer_phone: Short = None
+    # product photos sent after the replies, as stored file names (Product.image)
+    reply_images: List[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list, max_length=10)
     usage: TurnUsage = TurnUsage()
     # the order this turn placed, if any
     order_uuid: Optional[Annotated[str, StringConstraints(max_length=36)]] = None
@@ -73,6 +75,10 @@ class MessageRead(BaseModel):
 class MessageList(BaseModel):
     items: List[MessageRead]
     meta: PageMeta
+
+
+class ChatPhoto(BaseModel):
+    image_url: str  # temporary link, for the test chat to send as the customer's photo
 
 
 class ConversationStats(BaseModel):

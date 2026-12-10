@@ -96,3 +96,34 @@ def test_scorecard_counts_chats_and_the_ones_the_ai_turned_into_orders(client, s
     assert stats(client, owner, "2026-12-01T00:00:00", "2026-12-02T00:00:00").status_code == 422  # no timezone
     assert stats(client, owner, now.isoformat(), (now - timedelta(days=1)).isoformat()).status_code == 422
     assert stats(client, bot, now.isoformat(), (now + timedelta(days=1)).isoformat()).status_code == 403
+
+
+def test_product_photos_sent_with_a_reply_are_saved_and_the_test_chat_can_upload_one(client, superadmin, monkeypatch):
+    from core import storage
+    from tests.test_images import FakeBucket, jpeg
+    from tests.test_products import make_product
+
+    monkeypatch.setattr(storage, "is_configured", lambda: True)
+    monkeypatch.setattr(storage, "_client", lambda bucket=FakeBucket(): bucket)
+    owner, bot = setup(client, superadmin)
+    beta_owner, _ = setup(client, superadmin, slug="beta", page_id="2000000002")
+
+    def photo_of(headers):
+        product = make_product(client, headers)
+        return client.put(f"{API}/products/{product['uuid']}/image", headers=headers, files={"file": ("p.jpg", jpeg())}).json()["image"]
+
+    ours, theirs = photo_of(owner), photo_of(beta_owner)
+    saved = turn(client, bot, "watch ache?", ["Ache!"], reply_images=[ours, theirs, "made-up.png"])
+    assert saved.status_code == 201, saved.text
+    chat = list(reversed(messages(client, owner, saved.json()["uuid"]).json()["items"]))
+    # another shop's photo and unknown names are dropped; the link is made when the chat is read
+    assert [(m["role"], m["text"], m["image_url"]) for m in chat] == [
+        ("customer", "watch ache?", None), ("bot", "Ache!", None), ("bot", None, f"https://bucket.test/{ours}?signed"),
+    ]
+
+    uploaded = client.post(f"{API}/conversations/photos", headers=owner, files={"file": ("me.jpg", jpeg())})
+    assert uploaded.status_code == 201, uploaded.text
+    assert uploaded.json()["image_url"].startswith("https://bucket.test/")
+    assert client.post(f"{API}/conversations/photos", headers=owner, files={"file": ("x.png", b"not an image")}).status_code == 422
+    _, staff = make_user(client, owner, "Staff", "01700000001")
+    assert client.post(f"{API}/conversations/photos", headers=staff, files={"file": ("me.jpg", jpeg())}).status_code == 403
