@@ -208,3 +208,28 @@ def test_approve_reject_and_edit_need_their_own_permission(client, superadmin):
         assert act(staff, payment).status_code == 403
         client.put(role, headers=owner, json={"permissions": ["order.view", f"payment.{name}"]})
         assert act(staff, payment).status_code == 200
+
+
+def test_payment_queues_list_orders_awaiting_approval_or_collection(client, superadmin):
+    owner, watch, placed = setup(client, superadmin)
+    cash = method(client, owner)
+    other = order(client, owner, (watch, 1)).json()
+
+    def queue(name):
+        listed = client.get(f"{API}/orders?payment={name}", headers=owner).json()["items"]
+        return [o["uuid"] for o in listed]
+
+    assert queue("needs_approval") == [] and queue("to_collect") == []
+    for status in ("confirmed", "send_to_delivery", "delivered"):
+        move_to(client, owner, placed, status)
+    assert queue("to_collect") == [placed["uuid"]]
+
+    waiting = pay(client, owner, placed, cash, "150").json()
+    assert queue("needs_approval") == [placed["uuid"]] and queue("to_collect") == []
+    review(client, owner, placed, waiting["payments"][0]["uuid"], "reject")
+    assert queue("needs_approval") == [] and queue("to_collect") == [placed["uuid"]]
+
+    pay_and_approve(client, owner, placed, cash, "150")
+    pay(client, owner, other, cash, "10")
+    assert queue("needs_approval") == [other["uuid"]] and queue("to_collect") == []
+    assert client.get(f"{API}/orders?payment=other", headers=owner).status_code == 422

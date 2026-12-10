@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException
-from sqlmodel import Session, or_, select
+from sqlmodel import Session, func, or_, select
 
 from core.pagination import paginate
 from core.soft_delete import select_active, soft_delete
@@ -16,6 +16,7 @@ from modules.order.districts import DISTRICTS
 from modules.order.models import (
     CANCELLED,
     DEFAULT_DISTRICT,
+    DELIVERED,
     NEXT_STATUSES,
     SEND_TO_DELIVERY,
     DeliveryCharge,
@@ -23,7 +24,7 @@ from modules.order.models import (
     OrderItem,
 )
 from modules.organization.models import Organization
-from modules.payment.models import APPROVED, PENDING, Payment, PaymentMethod
+from modules.payment.models import APPROVED, PENDING, REJECTED, Payment, PaymentMethod
 from modules.product.models import Product, ProductVariant
 from modules.stock import crud as stock_crud
 from modules.stock.models import RETURN, SALE
@@ -144,7 +145,10 @@ def list_orders(
     limit: int,
     search: Optional[str] = None,
     status: Optional[str] = None,
+    payment: Optional[str] = None,
 ) -> dict:
+    """payment: needs_approval = has a pending payment;
+    to_collect = delivered, with money not yet recorded."""
     statement = select_active(Order).where(Order.organization_id == organization_id)
     if search:
         statement = statement.where(
@@ -156,6 +160,22 @@ def list_orders(
         )
     if status:
         statement = statement.where(Order.status == status)
+    if payment == "needs_approval":
+        pending = select_active(Payment).where(
+            Payment.order_id == Order.id, Payment.status == PENDING
+        )
+        statement = statement.where(pending.exists())
+    elif payment == "to_collect":
+        recorded = (
+            select(func.coalesce(func.sum(Payment.amount), 0))
+            .where(
+                Payment.order_id == Order.id,
+                Payment.status != REJECTED,
+                Payment.deleted_at.is_(None),
+            )
+            .scalar_subquery()
+        )
+        statement = statement.where(Order.status == DELIVERED, recorded < Order.total)
     result = paginate(session, statement.order_by(Order.id.desc()), page, limit)
     result["items"] = _with_relations(session, result["items"])
     return result

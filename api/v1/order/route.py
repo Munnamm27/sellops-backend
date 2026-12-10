@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session
@@ -27,10 +27,13 @@ def read_orders(
     limit: int = Query(10, ge=1, le=100),
     search: Optional[str] = Query(None, max_length=100),
     status: Optional[Status] = None,
+    payment: Optional[Literal["needs_approval", "to_collect"]] = None,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_permission("order.view")),
 ):
-    return crud.list_orders(session, current_user.organization_id, page, limit, search, status)
+    return crud.list_orders(
+        session, current_user.organization_id, page, limit, search, status, payment
+    )
 
 
 @order_router.post("", response_model=OrderRead, status_code=201)
