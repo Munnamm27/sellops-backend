@@ -27,6 +27,11 @@ DEFAULT_ROLES = {
         "order.deliver",
         "order.cancel",
         "delivery_charge.update",
+        "payment_method.create",
+        "payment_method.update",
+        "payment_method.delete",
+        "payment.create",
+        "payment.delete",
     ],
     "Staff": [
         "organization.view",
@@ -35,6 +40,7 @@ DEFAULT_ROLES = {
         "stock.view",
         "order.view",
         "order.create",
+        "payment.create",
     ],
     "Delivery Man": [],
 }

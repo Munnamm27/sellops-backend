@@ -51,6 +51,17 @@ class OrderItemRead(BaseModel):
     line_total: Decimal
 
 
+class PaymentRead(BaseModel):
+    uuid: str
+    method_name: str
+    amount: Decimal
+    transaction_id: Optional[str]
+    phone: Optional[str]
+    note: Optional[str]
+    created_by: str
+    created_at: datetime
+
+
 class OrderRead(BaseModel):
     uuid: str
     customer_name: str
@@ -65,6 +76,10 @@ class OrderRead(BaseModel):
     delivery_charge: Decimal
     total: Decimal
     items: List[OrderItemRead]
+    paid: Decimal
+    due: Decimal
+    payment_status: Literal["unpaid", "partial", "paid"]
+    payments: List[PaymentRead]
     created_by: str
     created_at: datetime
 

@@ -13,6 +13,7 @@ def test_me_lists_permissions_and_endpoints_enforce_them(client, superadmin):
         "order.create",
         "order.view",
         "organization.view",
+        "payment.create",
         "product.view",
         "stock.view",
     ]

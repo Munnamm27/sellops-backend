@@ -23,6 +23,7 @@ from modules.order.models import (
     OrderItem,
 )
 from modules.organization.models import Organization
+from modules.payment.models import Payment
 from modules.product.models import Product, ProductVariant
 from modules.stock import crud as stock_crud
 from modules.stock.models import RETURN, SALE
@@ -160,6 +161,10 @@ def list_orders(
     return result
 
 
+def paid_amount(session: Session, order_id: int) -> Decimal:
+    return sum((p.amount for p in _payments(session, [order_id])), Decimal("0.00"))
+
+
 def get_delivery_charges(session: Session, organization_id: int) -> dict:
     charges = {d: row.charge for d, row in _charge_rows(session, organization_id).items()}
     return {
@@ -212,11 +217,32 @@ def _items(session: Session, order_ids: List[int]):
     ).all()
 
 
+def _payments(session: Session, order_ids: List[int]):
+    return session.exec(
+        select_active(Payment).where(Payment.order_id.in_(order_ids)).order_by(Payment.id)
+    ).all()
+
+
+def _payment_summary(total: Decimal, payments: list, session: Session) -> dict:
+    paid = sum((p.amount for p in payments), Decimal("0.00"))
+    status = "paid" if paid >= total else "partial" if paid else "unpaid"
+    return {
+        "paid": paid,
+        "due": total - paid,
+        "payment_status": status,
+        "payments": [
+            {**p.model_dump(), "created_by": session.get(User, p.created_by).name} for p in payments
+        ],
+    }
+
+
 def _with_relations(session: Session, orders: List[Order]) -> List[dict]:
     items = _items(session, [o.id for o in orders])
+    payments = _payments(session, [o.id for o in orders])
     return [
         {
             **o.model_dump(),
+            **_payment_summary(o.total, [p for p in payments if p.order_id == o.id], session),
             "created_by": session.get(User, o.created_by).name,
             "next_statuses": NEXT_STATUSES[o.status],
             "items": [
