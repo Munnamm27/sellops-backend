@@ -19,6 +19,7 @@ class Conversation(BaseTable, table=True):
     sender_id: str = Field(index=True)  # the customer's Messenger id for this page
     channel: str  # messenger, or playground for the test chat
     customer_name: Optional[str] = None  # learned while taking an order
+    profile_name: Optional[str] = None  # the name on the customer's Facebook profile
     customer_phone: Optional[str] = None
     last_message: Optional[str] = None
     last_message_at: datetime = Field(sa_type=DateTime(timezone=True), index=True)

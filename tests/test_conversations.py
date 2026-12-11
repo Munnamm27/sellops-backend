@@ -20,7 +20,7 @@ def messages(client, headers, conversation_uuid, **params):
 def test_the_bot_logs_each_turn_and_staff_read_the_chat_with_its_cost(client, superadmin):
     owner, bot = setup(client, superadmin)
     usage = {"model": "gpt-test", "input_tokens": 1200, "output_tokens": 80, "cost": "0.0015"}
-    first = turn(client, bot, "watch ache?", ["Ache, ৳9,798"], intent="product_query", usage=usage)
+    first = turn(client, bot, "watch ache?", ["Ache, ৳9,798"], intent="product_query", usage=usage, profile_name="Rahim Uddin")
     assert first.status_code == 201, first.text
     second = turn(client, bot, "nibo", ["Naam ar phone din"], customer_name="Rahim", customer_phone="01711111111", usage=usage)
     # a silent turn (a person has the chat): only the customer's message
@@ -33,6 +33,8 @@ def test_the_bot_logs_each_turn_and_staff_read_the_chat_with_its_cost(client, su
     latest = listed[0]
     assert (latest["customer_name"], latest["last_message"], latest["page"]["name"]) == ("Rahim", "hello?", "Alpha Gadgets")
     assert (latest["input_tokens"], latest["output_tokens"], latest["cost"]) == (2400, 160, "0.003000")
+    # the Facebook name is kept when later turns don't send it; no order placed yet
+    assert (latest["profile_name"], latest["has_order"]) == ("Rahim Uddin", False)
 
     page = messages(client, owner, conversation["uuid"]).json()
     chat = list(reversed(page["items"]))  # newest first from the API
@@ -47,6 +49,7 @@ def test_the_bot_logs_each_turn_and_staff_read_the_chat_with_its_cost(client, su
 
     found = client.get(f"{API}/conversations", headers=owner, params={"search": "0171"}).json()["items"]
     assert len(found) == 1
+    assert len(client.get(f"{API}/conversations", headers=owner, params={"search": "uddin"}).json()["items"]) == 1
     assert client.get(f"{API}/conversations", headers=owner, params={"search": "nobody"}).json()["items"] == []
 
 
@@ -92,6 +95,8 @@ def test_scorecard_counts_chats_and_the_ones_the_ai_turned_into_orders(client, s
     # the thread shows which reply placed the order
     rahim = client.get(f"{API}/conversations", headers=owner, params={"search": "rahim"}).json()["items"][0]
     assert messages(client, owner, rahim["uuid"]).json()["items"][0]["order_uuid"] == placed["uuid"]
+    listed = {c["sender_id"]: c["has_order"] for c in client.get(f"{API}/conversations", headers=owner).json()["items"]}
+    assert listed == {"rahim": True, "karim": False}
 
     assert stats(client, owner, "2026-12-01T00:00:00", "2026-12-02T00:00:00").status_code == 422  # no timezone
     assert stats(client, owner, now.isoformat(), (now - timedelta(days=1)).isoformat()).status_code == 422

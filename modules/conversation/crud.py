@@ -80,6 +80,7 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
     conversation.channel = data["channel"]
     conversation.customer_name = data["customer_name"] or conversation.customer_name
     conversation.customer_phone = data["customer_phone"] or conversation.customer_phone
+    conversation.profile_name = data["profile_name"] or conversation.profile_name
     conversation.last_message = last.text or ("(photo)" if last.image_url or last.image else None)
     conversation.last_message_at = now
     conversation.input_tokens += usage["input_tokens"]
@@ -113,7 +114,12 @@ def list_conversations(
     if search:
         like = f"%{search}%"
         statement = statement.where(
-            or_(Conversation.customer_name.ilike(like), Conversation.customer_phone.ilike(like), Conversation.sender_id.ilike(like))
+            or_(
+                Conversation.customer_name.ilike(like),
+                Conversation.profile_name.ilike(like),
+                Conversation.customer_phone.ilike(like),
+                Conversation.sender_id.ilike(like),
+            )
         )
     result = paginate(session, statement.order_by(Conversation.last_message_at.desc(), Conversation.id.desc()), page, limit)
     result["items"] = [details(session, c) for c in result["items"]]
@@ -163,4 +169,11 @@ def stats(session: Session, organization_id: int, date_from: datetime, date_to: 
 
 def details(session: Session, conversation: Conversation) -> dict:
     page = session.get(FacebookPage, conversation.facebook_page_id)
-    return {**conversation.model_dump(), "page": {"page_id": page.page_id, "name": page.name}}
+    has_order = session.exec(
+        select(
+            select_active(ConversationMessage)
+            .where(ConversationMessage.conversation_id == conversation.id, ConversationMessage.order_id.is_not(None))
+            .exists()
+        )
+    ).one()
+    return {**conversation.model_dump(), "page": {"page_id": page.page_id, "name": page.name}, "has_order": has_order}

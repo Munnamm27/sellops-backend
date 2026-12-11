@@ -33,6 +33,7 @@ class TurnCreate(BaseModel):
     intent: Short = None
     customer_name: Short = None
     customer_phone: Short = None
+    profile_name: Short = None
     # product photos sent after the replies, as stored file names (Product.image)
     reply_images: List[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list, max_length=10)
     usage: TurnUsage = TurnUsage()
@@ -47,6 +48,8 @@ class ConversationRead(BaseModel):
     channel: str
     customer_name: Optional[str]
     customer_phone: Optional[str]
+    profile_name: Optional[str]
+    has_order: bool  # the AI placed an order in this chat
     last_message: Optional[str]
     last_message_at: datetime
     input_tokens: int
