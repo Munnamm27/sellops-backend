@@ -5,6 +5,7 @@ from modules.bot_prompt.models import BotPrompt
 from modules.category.models import Category, Subcategory
 from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage
+from modules.faq.models import Faq
 from modules.handoff.models import Handoff
 from modules.order.models import DeliveryCharge, Order, OrderItem
 from modules.organization.models import Organization
