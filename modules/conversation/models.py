@@ -34,6 +34,7 @@ class ConversationMessage(BaseTable, table=True):
     role: str  # customer or bot
     text: Optional[str] = None
     image_url: Optional[str] = None  # the customer's photo, as Messenger linked it
+    voice: bool = False  # on customer messages: sent as voice notes; text is what the AI heard
     image: Optional[str] = None  # on bot replies: a product photo's stored file name (see core.storage)
     intent: Optional[str] = None  # on customer messages: how the router read it
     # on bot replies: every LLM call of the turn that produced it (router, form filling, reply...)

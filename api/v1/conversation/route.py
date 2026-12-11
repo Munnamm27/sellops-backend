@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from sqlmodel import Session
 
 import modules.conversation.crud as crud
-from api.v1.conversation.schema import ChatPhoto, ConversationList, ConversationRead, ConversationStats, MessageList, TurnCreate
+from api.v1.conversation.schema import ChatPhoto, ChatVoice, ConversationList, ConversationRead, ConversationStats, MessageList, TurnCreate
 from core import storage
 from core.database import get_session
 from modules.auth.dependencies import require_permission
@@ -67,3 +67,10 @@ def upload_photo(file: UploadFile, current_user: User = Depends(require_permissi
     # shortcut: the link expires in a day, so old test-chat photos stop showing in Conversations; fine for testing
     name = storage.upload_image(file.file.read(storage.MAX_BYTES + 1))
     return {"image_url": storage.image_url(name)}
+
+
+@conversation_router.post("/voice", response_model=ChatVoice, status_code=201)
+def upload_voice(file: UploadFile, current_user: User = Depends(require_permission("facebook_page.view"))):
+    """The test chat's "customer" voice note: stored so the AI can download and transcribe it, like a Messenger one."""
+    name = storage.upload_audio(file.file.read(storage.MAX_AUDIO_BYTES + 1))
+    return {"audio_url": storage.image_url(name)}

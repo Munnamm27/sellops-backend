@@ -61,6 +61,7 @@ def record_turn(session: Session, actor: User, data: dict) -> dict:
             role="customer",
             text=customer["text"],
             image_url=customer["image_url"],
+            voice=customer["voice"],
             intent=data["intent"],
             created_at=now,
         )

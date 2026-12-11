@@ -14,6 +14,7 @@ Short = Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_len
 class CustomerMessage(BaseModel):
     text: Text = None
     image_url: Optional[Annotated[str, StringConstraints(max_length=2000)]] = None
+    voice: bool = False  # the text is a transcript of voice notes
 
 
 class TurnUsage(BaseModel):
@@ -63,6 +64,7 @@ class MessageRead(BaseModel):
     role: Literal["customer", "bot"]
     text: Optional[str]
     image_url: Optional[str]
+    voice: bool
     intent: Optional[str]
     model: Optional[str]
     input_tokens: int
@@ -79,6 +81,10 @@ class MessageList(BaseModel):
 
 class ChatPhoto(BaseModel):
     image_url: str  # temporary link, for the test chat to send as the customer's photo
+
+
+class ChatVoice(BaseModel):
+    audio_url: str  # temporary link, for the test chat to send as the customer's voice note
 
 
 class ConversationStats(BaseModel):

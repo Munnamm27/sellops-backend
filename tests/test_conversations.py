@@ -127,3 +127,33 @@ def test_product_photos_sent_with_a_reply_are_saved_and_the_test_chat_can_upload
     assert client.post(f"{API}/conversations/photos", headers=owner, files={"file": ("x.png", b"not an image")}).status_code == 422
     _, staff = make_user(client, owner, "Staff", "01700000001")
     assert client.post(f"{API}/conversations/photos", headers=staff, files={"file": ("me.jpg", jpeg())}).status_code == 403
+
+
+def test_voice_notes_are_saved_as_their_transcript_and_the_test_chat_can_upload_one(client, superadmin, monkeypatch):
+    from core import storage
+    from tests.test_images import FakeBucket
+
+    bucket = FakeBucket()
+    monkeypatch.setattr(storage, "is_configured", lambda: True)
+    monkeypatch.setattr(storage, "_client", lambda: bucket)
+    owner, bot = setup(client, superadmin)
+
+    saved = turn(client, bot, "power bank ache?", ["Ache!"], customer={"text": "power bank ache?", "voice": True})
+    assert saved.status_code == 201, saved.text
+    typed = turn(client, bot, "dam koto?", ["৳3,800"])
+    chat = list(reversed(messages(client, owner, typed.json()["uuid"]).json()["items"]))
+    assert [(m["role"], m["text"], m["voice"]) for m in chat] == [
+        ("customer", "power bank ache?", True), ("bot", "Ache!", False), ("customer", "dam koto?", False), ("bot", "৳3,800", False),
+    ]
+
+    webm = b"\x1aE\xdf\xa3" + b"\x00" * 100  # what Chrome's recorder makes
+    uploaded = client.post(f"{API}/conversations/voice", headers=owner, files={"file": ("voice.webm", webm)})
+    assert uploaded.status_code == 201, uploaded.text
+    assert uploaded.json()["audio_url"].endswith(".webm?signed") and list(bucket.files.values()) == [webm]
+    mp4 = b"\x00\x00\x00\x1cftypM4A " + b"\x00" * 100  # Safari's
+    assert client.post(f"{API}/conversations/voice", headers=owner, files={"file": ("voice.m4a", mp4)}).json()["audio_url"].endswith(".m4a?signed")
+    assert client.post(f"{API}/conversations/voice", headers=owner, files={"file": ("x.webm", b"<script>")}).status_code == 422
+    too_big = webm + b"\x00" * storage.MAX_AUDIO_BYTES
+    assert client.post(f"{API}/conversations/voice", headers=owner, files={"file": ("x.webm", too_big)}).status_code == 413
+    _, staff = make_user(client, owner, "Staff", "01700000001")
+    assert client.post(f"{API}/conversations/voice", headers=staff, files={"file": ("voice.webm", webm)}).status_code == 403
