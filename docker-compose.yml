@@ -6,6 +6,8 @@ services:
     environment:
       # Postgres runs outside this compose file, published on the host
       POSTGRES_HOST: host.docker.internal
+      # sellops-ai's compose file publishes it on the host's port 5001
+      AI_SERVICE_URL: http://host.docker.internal:5001
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

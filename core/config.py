@@ -33,6 +33,8 @@ class Settings(BaseSettings):
 
     # shared with sellops-ai: lets the AI agent act as a page's bot user
     bot_service_secret: Optional[str] = Field(default=None, min_length=32)
+    # where sellops-ai runs, to make the agent forget a deleted chat
+    ai_service_url: str = "http://localhost:8001"
 
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None

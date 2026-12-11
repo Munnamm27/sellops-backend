@@ -1,20 +1,25 @@
+import logging
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy import distinct, func, or_
 from sqlmodel import Session, select
 
 from core import storage
 from core.base_model import utcnow
+from core.config import settings
 from core.pagination import paginate
-from core.soft_delete import select_active
+from core.soft_delete import select_active, soft_delete
 from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage
 from modules.order.models import Order
 from modules.product.models import Product
 from modules.user.models import User
+
+logger = logging.getLogger(__name__)
 
 
 def record_turn(session: Session, actor: User, data: dict) -> dict:
@@ -124,6 +129,39 @@ def list_conversations(
     result = paginate(session, statement.order_by(Conversation.last_message_at.desc(), Conversation.id.desc()), page, limit)
     result["items"] = [details(session, c) for c in result["items"]]
     return result
+
+
+def forget_in_ai(page_id: str, sender_id: str) -> None:
+    """The agent's memory of the chat lives in sellops-ai: it starts the customer over, keeping old checkpoints."""
+    if not settings.bot_service_secret:
+        raise HTTPException(status_code=503, detail="BOT_SERVICE_SECRET is not set, so the AI agent cannot be told to forget")
+    try:
+        response = httpx.post(
+            f"{settings.ai_service_url}/threads/forget",
+            json={"page_id": page_id, "sender_id": sender_id},
+            headers={"X-Bot-Secret": settings.bot_service_secret},
+            timeout=15,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError:
+        logger.exception("The AI agent did not forget %s on page %s", sender_id, page_id)
+        raise HTTPException(status_code=502, detail="The AI agent could not be reached, so nothing was deleted. Try again.")
+
+
+def delete_conversation(session: Session, actor: User, conversation_uuid: str) -> dict:
+    """Soft-deletes the chat and its messages. The AI forgets first: if it can't, nothing is deleted."""
+    conversation = session.exec(
+        select_active(Conversation).where(Conversation.uuid == conversation_uuid, Conversation.organization_id == actor.organization_id)
+    ).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    page = session.get(FacebookPage, conversation.facebook_page_id)
+    forget_in_ai(page.page_id, conversation.sender_id)
+    for message in session.exec(select_active(ConversationMessage).where(ConversationMessage.conversation_id == conversation.id)):
+        soft_delete(session, message)
+    soft_delete(session, conversation)
+    session.commit()
+    return {"message": "Conversation deleted"}
 
 
 def list_messages(session: Session, organization_id: int, conversation_uuid: str, page: int, limit: int) -> dict:

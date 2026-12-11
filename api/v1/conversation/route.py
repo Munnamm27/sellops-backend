@@ -52,6 +52,16 @@ def read_messages(
     return crud.list_messages(session, current_user.organization_id, conversation_uuid, page, limit)
 
 
+@conversation_router.delete("/{conversation_uuid}")
+def delete_conversation(
+    conversation_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("conversation.delete")),
+):
+    """Hides the chat from SellOps and makes the AI agent start the customer over; nothing is erased."""
+    return crud.delete_conversation(session, current_user, conversation_uuid)
+
+
 @conversation_router.post("/turns", response_model=ConversationRead, status_code=201)
 def record_turn(
     data: TurnCreate,

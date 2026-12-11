@@ -162,3 +162,48 @@ def test_voice_notes_are_saved_as_their_transcript_and_the_test_chat_can_upload_
     assert client.post(f"{API}/conversations/voice", headers=owner, files={"file": ("x.webm", too_big)}).status_code == 413
     _, staff = make_user(client, owner, "Staff", "01700000001")
     assert client.post(f"{API}/conversations/voice", headers=staff, files={"file": ("voice.webm", webm)}).status_code == 403
+
+
+def test_deleting_a_chat_hides_it_and_makes_the_ai_forget_but_erases_nothing(client, superadmin, monkeypatch):
+    import httpx
+    from sqlmodel import Session, select
+
+    from core.config import settings
+    from core.database import engine
+
+    from modules.conversation import crud
+    from modules.conversation.models import Conversation, ConversationMessage
+
+    owner, bot = setup(client, superadmin)
+    chat = turn(client, bot, "watch ache?", ["Ache"]).json()
+    told = []
+    ai_up = True
+
+    def fake_ai(url, json, headers, timeout):
+        told.append((url, json, headers["X-Bot-Secret"]))
+        return httpx.Response(200 if ai_up else 503, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(crud.httpx, "post", fake_ai)
+    _, manager = make_user(client, owner, "Manager", "01700000002")
+    assert client.delete(f"{API}/conversations/{chat['uuid']}", headers=manager).status_code == 403  # owners only by default
+
+    # the AI can't be reached: nothing is deleted, staff are told to try again
+    ai_up = False
+    assert client.delete(f"{API}/conversations/{chat['uuid']}", headers=owner).status_code == 502
+    assert len(client.get(f"{API}/conversations", headers=owner).json()["items"]) == 1
+
+    ai_up = True
+    assert client.delete(f"{API}/conversations/{chat['uuid']}", headers=owner).status_code == 200
+    assert told[-1] == ("http://localhost:8001/threads/forget", {"page_id": "1000000001", "sender_id": "cust-1"}, settings.bot_service_secret)
+    assert client.get(f"{API}/conversations", headers=owner).json()["items"] == []
+    assert messages(client, owner, chat["uuid"]).status_code == 404
+    assert client.delete(f"{API}/conversations/{chat['uuid']}", headers=owner).status_code == 404
+
+    # soft-deleted, not erased
+    with Session(engine) as session:
+        row = session.exec(select(Conversation).where(Conversation.uuid == chat["uuid"])).one()
+        kept = session.exec(select(ConversationMessage).where(ConversationMessage.conversation_id == row.id)).all()
+        assert row.deleted_at is not None and len(kept) == 2 and all(m.deleted_at for m in kept)
+    # the customer writing again starts a new chat
+    again = turn(client, bot, "hello", ["Hi!"]).json()
+    assert again["uuid"] != chat["uuid"] and again["last_message"] == "Hi!"
