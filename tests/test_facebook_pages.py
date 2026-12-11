@@ -34,7 +34,7 @@ def test_connecting_a_page_makes_one_bot_user_per_organization(client, superadmi
     roles = {r["name"]: r for r in client.get(f"{API}/roles", headers=owner).json()}
     assert set(roles["Page Bot"]["permissions"]) == {
         "organization.view", "category.view", "product.view", "stock.view", "order.view", "order.create",
-        "handoff.view", "handoff.create", "conversation.create",
+        "handoff.view", "handoff.create", "conversation.create", "bot_prompt.view",
     }
 
     # a page belongs to one organization only

@@ -1,5 +1,6 @@
 """All permission codes. A new module adds its PERMISSIONS here."""
 
+from modules.bot_prompt.permissions import PERMISSIONS as BOT_PROMPT
 from modules.category.permissions import PERMISSIONS as CATEGORY
 from modules.conversation.permissions import PERMISSIONS as CONVERSATION
 from modules.facebook_page.permissions import PERMISSIONS as FACEBOOK_PAGE
@@ -12,4 +13,4 @@ from modules.role.permissions import PERMISSIONS as ROLE
 from modules.stock.permissions import PERMISSIONS as STOCK
 from modules.user.permissions import PERMISSIONS as USER
 
-ALL_PERMISSIONS = {**ORGANIZATION, **USER, **ROLE, **CATEGORY, **PRODUCT, **STOCK, **ORDER, **PAYMENT, **FACEBOOK_PAGE, **HANDOFF, **CONVERSATION}
+ALL_PERMISSIONS = {**ORGANIZATION, **USER, **ROLE, **CATEGORY, **PRODUCT, **STOCK, **ORDER, **PAYMENT, **FACEBOOK_PAGE, **HANDOFF, **CONVERSATION, **BOT_PROMPT}

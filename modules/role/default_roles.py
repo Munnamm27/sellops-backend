@@ -56,7 +56,7 @@ DEFAULT_ROLES = {
 
 # the AI agent's role, made when an organization connects its first Facebook page
 BOT_ROLE = "Page Bot"
-# what the agent needs: read the catalogue and orders, take orders, hand chats to a person, log chats.
+# what the agent needs: read the catalogue and orders, take orders, hand chats to a person, log chats, read its prompts.
 # Never approve money. Bot roles always hold at least these (see sync_permissions).
 BOT_PERMISSIONS = {
     "organization.view",
@@ -68,4 +68,5 @@ BOT_PERMISSIONS = {
     "handoff.view",
     "handoff.create",
     "conversation.create",
+    "bot_prompt.view",
 }

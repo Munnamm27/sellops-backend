@@ -1,6 +1,7 @@
 """Every table, imported in one place so Alembic and tests see them all."""
 
 from modules.auth.models import RefreshToken
+from modules.bot_prompt.models import BotPrompt
 from modules.category.models import Category, Subcategory
 from modules.conversation.models import Conversation, ConversationMessage
 from modules.facebook_page.models import FacebookPage

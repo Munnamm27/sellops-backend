@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from api.v1.auth.route import auth_router
+from api.v1.bot_prompt.route import bot_prompt_router
 from api.v1.category.route import category_router, subcategory_router
 from api.v1.conversation.route import conversation_router
 from api.v1.facebook_page.route import facebook_page_router
@@ -30,3 +31,4 @@ v1_router.include_router(payment_router)
 v1_router.include_router(facebook_page_router)
 v1_router.include_router(handoff_router)
 v1_router.include_router(conversation_router)
+v1_router.include_router(bot_prompt_router)
