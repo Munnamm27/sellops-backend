@@ -11,8 +11,6 @@ def test_me_lists_permissions_and_endpoints_enforce_them(client, superadmin):
     assert client.get(f"{API}/auth/me", headers=staff).json()["permissions"] == [
         "category.view",
         "faq.view",
-        "handoff.resolve",
-        "handoff.view",
         "order.create",
         "order.view",
         "organization.view",

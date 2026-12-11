@@ -13,6 +13,13 @@ def bot_secret(monkeypatch):
     monkeypatch.setattr(settings, "bot_service_secret", SECRET)
 
 
+def setup(client, superadmin, slug="alpha", page_id="1000000001"):
+    """A shop with a connected page; returns the owner's and the page bot's auth headers."""
+    owner, _, _ = shop(client, superadmin, slug=slug)
+    connect(client, owner, page_id=page_id)
+    return owner, bearer(bot_token(client, page_id=page_id).json())
+
+
 def connect(client, headers, page_id="1000000001", name="Alpha Gadgets"):
     return client.post(f"{API}/facebook-pages", headers=headers, json={"page_id": page_id, "name": name})
 
@@ -34,7 +41,7 @@ def test_connecting_a_page_makes_one_bot_user_per_organization(client, superadmi
     roles = {r["name"]: r for r in client.get(f"{API}/roles", headers=owner).json()}
     assert set(roles["Page Bot"]["permissions"]) == {
         "organization.view", "category.view", "product.view", "stock.view", "order.view", "order.create",
-        "handoff.view", "handoff.create", "conversation.create", "bot_prompt.view", "faq.view",
+        "conversation.create", "bot_prompt.view", "faq.view",
     }
 
     # a page belongs to one organization only

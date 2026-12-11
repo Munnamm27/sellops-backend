@@ -8,7 +8,8 @@ from core.base_model import BaseTable
 
 
 class Handoff(BaseTable, table=True):
-    """A Messenger chat the AI agent passed to a person. While open, the agent stays silent in it."""
+    """A Messenger chat the AI agent passed to a person. No longer used: the agent always replies now.
+    Kept so the rows already saved stay (we never hard delete)."""
 
     __tablename__ = "handoffs"
     __table_args__ = (

@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from api.v1.common import PageMeta, Text
 from api.v1.facebook_page.schema import PageId
-from api.v1.handoff.schema import HandoffPage, SenderId
 
+SenderId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 Short = Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]]
 
 
@@ -15,6 +15,11 @@ class CustomerMessage(BaseModel):
     text: Text = None
     image_url: Optional[Annotated[str, StringConstraints(max_length=2000)]] = None
     voice: bool = False  # the text is a transcript of voice notes
+
+
+class ChatPage(BaseModel):
+    page_id: str
+    name: str
 
 
 class TurnUsage(BaseModel):
@@ -43,7 +48,7 @@ class TurnCreate(BaseModel):
 
 class ConversationRead(BaseModel):
     uuid: str
-    page: HandoffPage
+    page: ChatPage
     sender_id: str
     channel: str
     customer_name: Optional[str]

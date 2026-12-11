@@ -1,6 +1,6 @@
 from tests.conftest import make_user
 from tests.test_facebook_pages import bot_secret, bot_token, connect  # noqa: F401  (fixture)
-from tests.test_handoffs import setup
+from tests.test_facebook_pages import setup
 
 API = "/api/v1/bot-prompts"
 

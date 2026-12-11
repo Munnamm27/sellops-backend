@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from tests.conftest import bearer, make_user
 from tests.test_facebook_pages import bot_secret, bot_token, connect  # noqa: F401  (fixture)
-from tests.test_handoffs import setup
+from tests.test_facebook_pages import setup
 from tests.test_orders import order, shop
 
 API = "/api/v1"
