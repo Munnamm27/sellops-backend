@@ -8,6 +8,7 @@ import modules.payment.crud as crud
 from api.v1.checkout.schema import CheckoutDone, CheckoutFinish, CheckoutStarted, CheckoutSummary
 from core.database import get_session
 from modules.conversation.crud import tell_customer_about_payment
+from modules.order.models import CONFIRMED
 
 checkout_router = APIRouter(prefix="/checkout", tags=["Checkout"])
 
@@ -27,5 +28,6 @@ def finish_checkout(data: CheckoutFinish, background_tasks: BackgroundTasks, ses
     order, payment, new = crud.finish_checkout(session, data.payment_id, data.phone)
     number = "#" + order.uuid[:8].upper()
     if new:
-        background_tasks.add_task(tell_customer_about_payment, order.id, payment.amount, number)
+        confirmed = order.status == CONFIRMED
+        background_tasks.add_task(tell_customer_about_payment, order.id, payment.amount, number, confirmed)
     return {"order_number": number, "amount": payment.amount, "transaction_id": payment.transaction_id}

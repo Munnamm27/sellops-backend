@@ -149,10 +149,11 @@ def forget_in_ai(page_id: str, sender_id: str) -> None:
         raise HTTPException(status_code=502, detail="The AI agent could not be reached, so nothing was deleted. Try again.")
 
 
-def tell_customer_about_payment(order_id: int, amount, order_number: str) -> None:
+def tell_customer_about_payment(order_id: int, amount, order_number: str, confirmed: bool) -> None:
     """Runs after the payment is saved: it messages the chat that placed the order and keeps the message
     in the chat's history. A failure is only logged, the payment stays recorded."""
-    text = f"✅ Payment of ৳{amount:,.2f} received for order {order_number}. Thank you!"
+    text = f"✅ অর্ডার {order_number} এর ৳{amount:,.2f} পেমেন্ট পেয়েছি।"
+    text += " আপনার অর্ডারটি কনফার্ম করা হয়েছে। ধন্যবাদ!" if confirmed else " ধন্যবাদ!"
     with Session(engine) as session:
         conversation = session.exec(
             select_active(Conversation)

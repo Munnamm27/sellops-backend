@@ -58,13 +58,13 @@ def test_the_customer_pays_the_due_online_and_hears_back_in_the_chat(client, sup
     trx = finished.json()["transaction_id"]
 
     paid = client.get(f"{API}/orders/{placed['uuid']}", headers=owner).json()
-    assert (paid["due"], paid["payment_status"]) == ("0.00", "paid")
+    assert (paid["due"], paid["payment_status"], paid["status"]) == ("0.00", "paid", "confirmed")
     record = paid["payments"][0]
     assert (record["status"], record["method_name"], record["transaction_id"], record["phone"]) == (
         "approved", "bKash Gateway", trx, "01799999999")
     assert record["created_by"] == record["reviewed_by"] == "Page Bot"
 
-    text = f"✅ Payment of ৳150.00 received for order {summary['order_number']}. Thank you!"
+    text = f"✅ অর্ডার {summary['order_number']} এর ৳150.00 পেমেন্ট পেয়েছি। আপনার অর্ডারটি কনফার্ম করা হয়েছে। ধন্যবাদ!"
     assert told == [("http://localhost:8001/threads/notify", {"page_id": "1000000001", "sender_id": "cust-1", "text": text},
                      settings.bot_service_secret)]
     assert messages(client, owner, chat["uuid"]).json()["items"][0]["text"] == text
@@ -166,3 +166,17 @@ def test_the_fake_gateway_never_runs_outside_dev(client, superadmin, monkeypatch
     assert client.post(f"{API}/checkout/{token}/start").status_code == 503
     assert client.post(f"{API}/checkout/finish", json={"payment_id": started["payment_id"], "phone": "01799999999"}).status_code == 503
     assert client.get(f"{API}/orders/{placed['uuid']}", headers=owner).json()["payments"] == []
+
+
+def test_only_a_full_online_payment_confirms_the_order(client, superadmin):
+    owner, watch, _ = shop(client, superadmin)
+    placed = order(client, owner, (watch, 1)).json()  # 150
+    # 100 by hand, still waiting for approval: the online 50 does not pay the order in full
+    manual = pay(client, owner, placed, method(client, owner), "100").json()["payments"][0]
+    _, done = checkout(client, link(client, owner, placed))
+    assert done.json()["amount"] == "50.00"
+    assert client.get(f"{API}/orders/{placed['uuid']}", headers=owner).json()["status"] == "placed"
+
+    # paid in full once staff approve it; that confirmation stays with staff
+    client.post(f"{API}/orders/{placed['uuid']}/payments/{manual['uuid']}/approve", headers=owner)
+    assert client.get(f"{API}/orders/{placed['uuid']}", headers=owner).json()["status"] == "placed"

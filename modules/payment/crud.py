@@ -287,6 +287,11 @@ def finish_checkout(session: Session, payment_id: str, phone: Optional[str]) -> 
     )
     _fill(session, order, payment, method.uuid, paid.amount, paid.transaction_id, paid.phone, "Paid online")
     session.add(payment)
+    session.flush()
+    approved = sum((p.amount for p in order_crud.payments_of(session, [order.id]) if p.status == APPROVED), Decimal("0.00"))
+    if order.status == PLACED and approved >= order.total:
+        order.status = CONFIRMED  # paid in full online: nothing left for staff to check
+        session.add(order)
     session.commit()
     session.refresh(order)
     session.refresh(payment)
