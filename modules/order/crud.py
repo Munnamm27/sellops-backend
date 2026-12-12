@@ -64,7 +64,7 @@ def create_order(session: Session, actor: User, items: List[dict], **details) ->
                 variant_id=variant.id,
                 product_name=product.name,
                 variant_name=variant.name,
-                unit_price=variant.final_price,
+                unit_price=variant.discounted_price,
                 quantity=quantity,
             )
         )

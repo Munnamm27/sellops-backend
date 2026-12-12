@@ -53,7 +53,7 @@ def test_a_customer_photo_finds_the_closest_products(client, superadmin, monkeyp
     owner, _ = catalogue(client, superadmin, monkeypatch)
     matches = search_image(client, owner, photo(RED)).json()
     assert [(m["product"]["name"], m["similarity"]) for m in matches] == [("Red Watch", 1.0), ("Blue Cable", 0.0)]
-    assert matches[0]["product"]["variants"][0]["final_price"]
+    assert matches[0]["product"]["variants"][0]["discounted_price"]
     assert len(search_image(client, owner, photo(BLUE), limit=1).json()) == 1
     assert search_image(client, owner, b"not an image").status_code == 422
 

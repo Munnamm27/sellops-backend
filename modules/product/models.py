@@ -51,7 +51,7 @@ class ProductVariant(BaseTable, table=True):
     low_stock_threshold: int = 5
 
     @property
-    def final_price(self) -> Decimal:
+    def discounted_price(self) -> Decimal:
         discounted = self.price * (100 - self.discount_percent) / 100
         return discounted.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 

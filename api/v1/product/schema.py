@@ -59,7 +59,7 @@ class VariantRead(BaseModel):
     sku: Optional[str]
     price: Decimal
     discount_percent: Decimal
-    final_price: Decimal
+    discounted_price: Decimal
     cost_price: Optional[Decimal]
     stock_quantity: int
     reserved_quantity: int

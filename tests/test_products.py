@@ -40,12 +40,12 @@ def test_product_lifecycle_with_discount(client, superadmin):
         variants=[{"name": "M", "sku": "TS-M", "price": "999.99", "discount_percent": "15"}],
     )
     assert product["category"]["uuid"] == category["uuid"]  # taken from the subcategory
-    assert product["variants"][0]["final_price"] == "849.99"
+    assert product["variants"][0]["discounted_price"] == "849.99"
 
     url = f"{API}/products/{product['uuid']}"
     variant_url = f"{url}/variants/{product['variants'][0]['uuid']}"
     changed = client.patch(variant_url, headers=owner, json={"discount_percent": "0", "sku": ""})
-    assert changed.json()["variants"][0]["final_price"] == "999.99"
+    assert changed.json()["variants"][0]["discounted_price"] == "999.99"
     assert changed.json()["variants"][0]["sku"] is None
 
     for bad in ({"discount_percent": "101"}, {"price": "-1"}, {"price": None}):
