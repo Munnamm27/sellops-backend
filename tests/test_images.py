@@ -145,9 +145,10 @@ def test_embedding_waits_out_the_rate_limit_and_gives_up_quietly(monkeypatch):
 def test_screenshots_get_extra_views_and_catalog_photos_get_three():
     from core import embeddings
 
-    square, tall = storage.to_png(jpeg((800, 800))), storage.to_png(jpeg((600, 1200)))
-    assert embeddings.photo_views(square) == [square]
-    lower = [Image.open(io.BytesIO(v)).size for v in embeddings.photo_views(tall)[1:]]
-    assert lower == [(600, 600), (600, 720)]
+    square, tall, wide = (storage.to_png(jpeg(size)) for size in [(800, 800), (600, 1200), (1200, 600)])
+    size = lambda views: [Image.open(io.BytesIO(v)).size for v in views]
+    assert size(embeddings.photo_views(square)) == [(800, 800), (560, 560)]
+    assert size(embeddings.photo_views(wide)) == [(1200, 600), (840, 420)]
+    assert size(embeddings.photo_views(tall)) == [(600, 1200), (420, 840), (600, 600), (600, 720)]
     sizes = {k: Image.open(io.BytesIO(v)).size for k, v in embeddings.catalog_views(square).items()}
     assert sizes == {"full": (800, 800), "center": (560, 560), "top": (640, 520)}

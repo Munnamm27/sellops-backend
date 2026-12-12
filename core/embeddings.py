@@ -24,6 +24,8 @@ CATALOG_VIEWS = {
 }
 # A tall screenshot of a post has its caption above the photo, so the lower part holds the product.
 SCREENSHOT_VIEWS = [(0, 0.5, 1, 1), (0, 0.4, 1, 1)]
+# Any screenshot has the page's header and buttons around the photo: the middle drops them.
+CENTER_VIEW = CATALOG_VIEWS["center"]
 
 log = logging.getLogger(__name__)
 
@@ -33,11 +35,12 @@ def catalog_views(png: bytes) -> Dict[str, bytes]:
 
 
 def photo_views(png: bytes) -> List[bytes]:
-    """The customer's photo, plus its lower parts if it is a tall phone screenshot."""
+    """The customer's photo and its middle, whatever its shape; a tall phone screenshot also its lower parts."""
+    views = [png, _crop(png, CENTER_VIEW)]
     width, height = Image.open(io.BytesIO(png)).size
-    if height <= width * 1.1:
-        return [png]
-    return [png] + [_crop(png, box) for box in SCREENSHOT_VIEWS]
+    if height > width * 1.1:
+        views += [_crop(png, box) for box in SCREENSHOT_VIEWS]
+    return views
 
 
 def embed_images(images: List[bytes]) -> List[Optional[List[float]]]:
