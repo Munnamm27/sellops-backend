@@ -80,6 +80,7 @@ def test_scorecard_counts_chats_and_the_ones_the_ai_turned_into_orders(client, s
     connect(client, owner)
     bot = bearer(bot_token(client).json())
     placed = order(client, bot, (watch, 1)).json()
+    assert placed["by_ai"] is True
 
     turn(client, bot, "watch nibo", ["Naam din"], sender="rahim")
     assert turn(client, bot, "ha", ["Order placed"], sender="rahim", order_uuid=placed["uuid"]).status_code == 201

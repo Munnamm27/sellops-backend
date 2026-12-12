@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session
 
 import modules.order.crud as crud
@@ -10,6 +11,7 @@ from api.v1.order.schema import (
     OrderCreate,
     OrderPage,
     OrderRead,
+    OrderStats,
     Status,
 )
 from core.database import get_session
@@ -46,6 +48,21 @@ def create_order(
     current_user: User = Depends(require_permission("order.create")),
 ):
     return crud.create_order(session=session, actor=current_user, **data.model_dump())
+
+
+@order_router.get("/stats", response_model=OrderStats)
+def read_stats(
+    date_from: datetime,
+    date_to: datetime,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.view")),
+):
+    """date_from is included, date_to is not. Send them with a timezone: a day starts at midnight where the shop is."""
+    if date_from.tzinfo is None or date_to.tzinfo is None:
+        raise HTTPException(status_code=422, detail="Dates need a timezone, e.g. 2026-12-01T00:00:00+06:00")
+    if date_to <= date_from:
+        raise HTTPException(status_code=422, detail="date_to must be after date_from")
+    return crud.stats(session, current_user.organization_id, date_from, date_to)
 
 
 @order_router.get("/{order_uuid}", response_model=OrderRead)

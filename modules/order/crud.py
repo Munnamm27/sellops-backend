@@ -4,7 +4,7 @@ Stock: placing an order reserves it, sending it to delivery takes it off the she
 cancelling gives it back. Variant rows are locked in id order so two orders cannot deadlock.
 """
 
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Dict, List, Optional
 
@@ -156,6 +156,27 @@ def order_details(session: Session, order: Order) -> dict:
     return _with_relations(session, [order])[0]
 
 
+def stats(session: Session, organization_id: int, date_from: datetime, date_to: datetime) -> dict:
+    """Orders placed in [date_from, date_to): how many in each status now, and revenue without cancelled ones."""
+    rows = session.exec(
+        select(Order.status, func.count(), func.coalesce(func.sum(Order.total), 0))
+        .where(
+            Order.organization_id == organization_id,
+            Order.deleted_at.is_(None),
+            Order.created_at >= date_from,
+            Order.created_at < date_to,
+        )
+        .group_by(Order.status)
+    ).all()
+    by_status = {status: 0 for status in NEXT_STATUSES}
+    revenue = Decimal(0)
+    for status, count, total in rows:
+        by_status[status] = count
+        if status != CANCELLED:
+            revenue += total
+    return {"orders": sum(by_status.values()), "revenue": revenue, "by_status": by_status}
+
+
 def list_orders(
     session: Session,
     organization_id: int,
@@ -295,6 +316,7 @@ def _with_relations(session: Session, orders: List[Order]) -> List[dict]:
             **o.model_dump(),
             **_payment_summary(o.total, [p for p in payments if p.order_id == o.id], session),
             "created_by": session.get(User, o.created_by).name,
+            "by_ai": session.get(User, o.created_by).is_bot,  # placed by the Messenger AI agent
             "next_statuses": NEXT_STATUSES[o.status],
             "items": [
                 {**i.model_dump(), "line_total": i.unit_price * i.quantity}

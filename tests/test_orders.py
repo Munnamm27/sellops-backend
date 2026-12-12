@@ -56,7 +56,7 @@ def test_order_totals_reserve_ship_and_deliver(client, superadmin):
 
     placed = order(client, owner, (watch, 2), (cable, 3)).json()
     assert (placed["subtotal"], placed["delivery_charge"], placed["total"]) == ("330.00", "60.00", "390.00")
-    assert placed["status"] == "placed" and len(placed["items"]) == 2
+    assert placed["status"] == "placed" and len(placed["items"]) == 2 and placed["by_ai"] is False
     assert levels(client, owner, watch) == (10, 2)
 
     assert move_to(client, owner, placed, "delivered").status_code == 400  # no skipping
@@ -199,3 +199,28 @@ def test_an_order_is_expected_in_3_days_in_dhaka_and_5_elsewhere(client, superad
     assert order(client, owner, (watch, 1), district="Sylhet").json()["estimated_delivery_date"] == "2026-12-16"
     listed = client.get(f"{API}/orders", headers=owner).json()["items"]
     assert {o["estimated_delivery_date"] for o in listed} == {"2026-12-14", "2026-12-16"}
+
+
+def test_stats_count_orders_by_status_and_leave_cancelled_out_of_revenue(client, superadmin):
+    from datetime import datetime, timedelta, timezone
+
+    owner, watch, cable = shop(client, superadmin)
+    beta_owner, beta_watch, _ = shop(client, superadmin, slug="beta")
+    order(client, beta_owner, (beta_watch, 1))  # another shop's order is not counted
+    kept = order(client, owner, (watch, 2), (cable, 3)).json()  # 390
+    move_to(client, owner, kept, "confirmed")
+    dropped = order(client, owner, (cable, 1)).json()
+    move_to(client, owner, dropped, "cancelled")
+
+    now = datetime.now(timezone.utc)
+    window = lambda start, end: client.get(
+        f"{API}/orders/stats", headers=owner, params={"date_from": start.isoformat(), "date_to": end.isoformat()}
+    )
+    today = window(now - timedelta(hours=1), now + timedelta(hours=1)).json()
+    assert today == {
+        "orders": 2,
+        "revenue": "390.00",
+        "by_status": {"placed": 0, "confirmed": 1, "send_to_delivery": 0, "delivered": 0, "cancelled": 1},
+    }
+    assert window(now - timedelta(days=2), now - timedelta(days=1)).json()["orders"] == 0
+    assert window(now, now - timedelta(days=1)).status_code == 422

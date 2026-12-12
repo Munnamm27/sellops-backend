@@ -90,7 +90,14 @@ class OrderRead(BaseModel):
     payment_status: Literal["unpaid", "partial", "paid"]
     payments: List[PaymentRead]
     created_by: str
+    by_ai: bool  # placed by the Messenger AI agent
     created_at: datetime
+
+
+class OrderStats(BaseModel):
+    orders: int  # placed in the period
+    revenue: Decimal  # their totals, cancelled ones left out
+    by_status: Dict[Status, int]  # where those orders are now
 
 
 class OrderPage(BaseModel):
