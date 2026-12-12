@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Dict, List, Literal, Optional
 
@@ -82,6 +82,7 @@ class OrderRead(BaseModel):
     subtotal: Decimal
     delivery_charge: Decimal
     total: Decimal
+    estimated_delivery_date: date
     items: List[OrderItemRead]
     paid: Decimal
     pending: Decimal  # recorded, waiting for approval

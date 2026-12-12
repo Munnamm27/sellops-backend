@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Optional
 
@@ -22,6 +23,10 @@ NEXT_STATUSES = {
 }
 
 DEFAULT_DISTRICT = "default"  # the charge for districts without their own
+
+# days from the order date to its estimated delivery
+DELIVERY_DAYS_DHAKA = 3
+DELIVERY_DAYS_OUTSIDE_DHAKA = 5
 
 # how the customer chose to pay
 COD = "cod"
@@ -48,6 +53,7 @@ class Order(BaseTable, table=True):
     subtotal: Decimal = Field(max_digits=14, decimal_places=2)
     delivery_charge: Decimal = Field(max_digits=12, decimal_places=2)
     total: Decimal = Field(max_digits=14, decimal_places=2)
+    estimated_delivery_date: date  # set when the order is placed, see estimated_delivery()
     created_by: int = Field(foreign_key="users.id")
 
 

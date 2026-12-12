@@ -4,12 +4,14 @@ Stock: placing an order reserves it, sending it to delivery takes it off the she
 cancelling gives it back. Variant rows are locked in id order so two orders cannot deadlock.
 """
 
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException
 from sqlmodel import Session, func, or_, select
 
+from core.base_model import utcnow
 from core.pagination import paginate
 from core.soft_delete import select_active, soft_delete
 from modules.order.districts import DISTRICTS
@@ -17,6 +19,8 @@ from modules.order.models import (
     CANCELLED,
     DEFAULT_DISTRICT,
     DELIVERED,
+    DELIVERY_DAYS_DHAKA,
+    DELIVERY_DAYS_OUTSIDE_DHAKA,
     NEXT_STATUSES,
     SEND_TO_DELIVERY,
     DeliveryCharge,
@@ -77,6 +81,7 @@ def create_order(session: Session, actor: User, items: List[dict], **details) ->
         subtotal=subtotal,
         delivery_charge=charge,
         total=subtotal + charge,
+        estimated_delivery_date=estimated_delivery(today_in_bangladesh(), details["district"]),
         **details,
     )
     session.add(order)
@@ -87,6 +92,19 @@ def create_order(session: Session, actor: User, items: List[dict], **details) ->
     session.commit()
     session.refresh(order)
     return order_details(session, order)
+
+
+# Bangladesh has no daylight saving: a fixed offset needs no time zone database in the container
+BANGLADESH = timezone(timedelta(hours=6))
+
+
+def today_in_bangladesh() -> date:
+    return utcnow().astimezone(BANGLADESH).date()
+
+
+def estimated_delivery(ordered_on: date, district: str) -> date:
+    days = DELIVERY_DAYS_DHAKA if district == "Dhaka" else DELIVERY_DAYS_OUTSIDE_DHAKA
+    return ordered_on + timedelta(days=days)
 
 
 def set_status(session: Session, actor: User, order_uuid: str, status: str) -> dict:

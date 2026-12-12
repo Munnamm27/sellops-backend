@@ -184,3 +184,18 @@ def test_each_status_step_needs_its_own_permission(client, superadmin):
         assert move_to(client, staff, placed, status).status_code == 403
         client.put(role, headers=owner, json={"permissions": ["order.view", code]})
         assert move_to(client, staff, placed, status).json()["status"] == status
+
+
+def test_an_order_is_expected_in_3_days_in_dhaka_and_5_elsewhere(client, superadmin, monkeypatch):
+    from datetime import datetime, timezone
+
+    from modules.order import crud
+
+    owner, watch, _ = shop(client, superadmin)
+    # 20:00 UTC on 10 Dec is already 11 Dec in Bangladesh: the order date is the local one
+    monkeypatch.setattr(crud, "utcnow", lambda: datetime(2026, 12, 10, 20, 0, tzinfo=timezone.utc))
+    dhaka = order(client, owner, (watch, 1)).json()
+    assert dhaka["estimated_delivery_date"] == "2026-12-14"
+    assert order(client, owner, (watch, 1), district="Sylhet").json()["estimated_delivery_date"] == "2026-12-16"
+    listed = client.get(f"{API}/orders", headers=owner).json()["items"]
+    assert {o["estimated_delivery_date"] for o in listed} == {"2026-12-14", "2026-12-16"}
