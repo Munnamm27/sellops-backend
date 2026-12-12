@@ -148,3 +148,17 @@ def test_permissions_and_tenant_isolation(client, superadmin):
         assert client.delete(url, headers=alpha).status_code == 404
     for placement in ({"category_uuid": category["uuid"]}, {"subcategory_uuid": subcategory["uuid"]}):
         assert client.post(f"{API}/products", headers=alpha, json={**body, **placement}).status_code == 404
+
+
+def test_search_matches_every_word_in_any_order(client, superadmin):
+    _, owner = make_org(client, superadmin, "alpha")
+    make_product(client, owner, name="Anker Soundcore R50i Earbuds")
+    make_product(client, owner, name="Anker Zolo Power Bank")
+
+    def found(search):
+        return [p["name"] for p in client.get(f"{API}/products", headers=owner, params={"search": search}).json()["items"]]
+
+    assert found("anker earbuds") == ["Anker Soundcore R50i Earbuds"]
+    assert found("earbuds  Anker") == ["Anker Soundcore R50i Earbuds"]
+    assert len(found("anker")) == 2 and len(found("")) == 2
+    assert found("anker speaker") == []

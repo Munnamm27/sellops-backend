@@ -46,8 +46,9 @@ def list_products(
     subcategory_uuid: Optional[str] = None,
 ) -> dict:
     statement = select_active(Product).where(Product.organization_id == organization_id)
-    if search:
-        statement = statement.where(Product.name.icontains(search, autoescape=True))
+    # every word, in any order: "Anker earbuds" finds "Anker Soundcore R50i Earbuds"
+    for word in (search or "").split():
+        statement = statement.where(Product.name.icontains(word, autoescape=True))
     if category_uuid:
         category = category_crud.get_category(session, category_uuid, organization_id)
         statement = statement.where(Product.category_id == category.id)
