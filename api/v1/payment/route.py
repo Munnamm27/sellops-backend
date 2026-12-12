@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
 import modules.payment.crud as crud
+from api.v1.checkout.schema import PaymentLink
 from api.v1.order.schema import OrderRead
 from api.v1.payment.schema import MethodCreate, MethodRead, MethodUpdate, PaymentCreate
 from core.database import get_session
@@ -59,6 +60,16 @@ def add_payment(
     current_user: User = Depends(require_permission("payment.create")),
 ):
     return crud.add_payment(session, current_user, order_uuid, **data.model_dump())
+
+
+@payment_router.post("/link", response_model=PaymentLink)
+def payment_link(
+    order_uuid: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_permission("order.view")),
+):
+    """A link the customer pays the due on, without signing in; it expires (PAYMENT_LINK_HOURS)."""
+    return crud.payment_link(session, current_user, order_uuid)
 
 
 @payment_router.post("/{payment_uuid}/approve", response_model=OrderRead)

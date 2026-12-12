@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +35,15 @@ class Settings(BaseSettings):
     bot_service_secret: Optional[str] = Field(default=None, min_length=32)
     # where sellops-ai runs, to make the agent forget a deleted chat
     ai_service_url: str = "http://localhost:8001"
+
+    # dev unlocks what must never run in production, like the fake payment gateway
+    env: Literal["dev", "production"] = "production"
+
+    # online checkout, see modules/payment/gateway.py; fake_bkash works only with ENV=dev
+    payment_gateway: Literal["fake_bkash"] = "fake_bkash"
+    # the frontend page the customer pays on, and how long a payment link works
+    payment_page_url: str = "http://localhost:5173/payment/gateway"
+    payment_link_hours: int = 48
 
     superadmin_email: Optional[str] = None
     superadmin_password: Optional[str] = None

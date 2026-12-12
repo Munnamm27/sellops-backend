@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from core import storage
 from core.base_model import utcnow
 from core.config import settings
+from core.database import engine
 from core.pagination import paginate
 from core.soft_delete import select_active, soft_delete
 from modules.conversation.models import Conversation, ConversationMessage
@@ -146,6 +147,37 @@ def forget_in_ai(page_id: str, sender_id: str) -> None:
     except httpx.HTTPError:
         logger.exception("The AI agent did not forget %s on page %s", sender_id, page_id)
         raise HTTPException(status_code=502, detail="The AI agent could not be reached, so nothing was deleted. Try again.")
+
+
+def tell_customer_about_payment(order_id: int, amount, order_number: str) -> None:
+    """Runs after the payment is saved: it messages the chat that placed the order and keeps the message
+    in the chat's history. A failure is only logged, the payment stays recorded."""
+    text = f"✅ Payment of ৳{amount:,.2f} received for order {order_number}. Thank you!"
+    with Session(engine) as session:
+        conversation = session.exec(
+            select_active(Conversation)
+            .join(ConversationMessage, ConversationMessage.conversation_id == Conversation.id)
+            .where(ConversationMessage.order_id == order_id)
+        ).first()
+        if not conversation:
+            return  # placed by staff, not in a chat
+        page = session.get(FacebookPage, conversation.facebook_page_id)
+        now = utcnow()
+        session.add(ConversationMessage(conversation_id=conversation.id, role="bot", text=text, created_at=now))
+        conversation.last_message, conversation.last_message_at = text, now
+        session.add(conversation)
+        session.commit()
+        if conversation.channel != "messenger" or not settings.bot_service_secret:
+            return  # the test chat has nobody to send to
+        try:
+            httpx.post(
+                f"{settings.ai_service_url}/threads/notify",
+                json={"page_id": page.page_id, "sender_id": conversation.sender_id, "text": text},
+                headers={"X-Bot-Secret": settings.bot_service_secret},
+                timeout=15,
+            ).raise_for_status()
+        except httpx.HTTPError:
+            logger.exception("Could not tell %s on page %s about their payment", conversation.sender_id, page.page_id)
 
 
 def delete_conversation(session: Session, actor: User, conversation_uuid: str) -> dict:
