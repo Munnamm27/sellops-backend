@@ -15,7 +15,7 @@ def test_each_shop_can_replace_a_default_prompt_and_only_its_own_bot_sees_it(cli
     alpha_owner, alpha_bot = setup(client, superadmin)
     _, beta_bot = setup(client, superadmin, slug="beta", page_id="2000000002")
     default = prompts(client, alpha_bot)["reply"]
-    assert not default["custom"] and default["text"].startswith("You are the assistant")
+    assert not default["custom"] and default["text"].startswith("You are a friendly customer support assistant")
     assert {"router.classify", "products.answer", "order.extract", "order.ask", "orders.answer"} <= set(prompts(client, alpha_bot))
 
     changed = client.put(f"{API}/reply", headers=alpha_owner, json={"text": "You are Alpha's friendly helper."})

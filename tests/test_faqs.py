@@ -39,5 +39,5 @@ def test_who_may_change_the_faq_and_what_it_accepts(client, superadmin):
 def test_the_faq_prompt_is_a_default_prompt_and_the_router_knows_the_faq_intent(client, superadmin):
     owner, bot = setup(client, superadmin)
     prompts = {p["key"]: p["text"] for p in client.get("/api/v1/bot-prompts", headers=bot).json()}
-    assert prompts["faq.answer"].startswith("You are the assistant") and "shop's FAQ" in prompts["faq.answer"]
+    assert prompts["faq.answer"].startswith("You are a friendly customer support assistant") and "shop's FAQ" in prompts["faq.answer"]
     assert "- faq:" in prompts["router.classify"]
