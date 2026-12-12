@@ -57,11 +57,12 @@ class ProductVariant(BaseTable, table=True):
 
 
 class ProductImageEmbedding(BaseTable, table=True):
-    """CLIP embedding of a product's current image; replaced when the image changes."""
+    """CLIP embeddings of a product's current image, one per view (whole, zoomed, top);
+    replaced when the image changes."""
 
     __tablename__ = "product_image_embeddings"
     __table_args__ = (
-        unique_active("uq_product_image_embeddings_product_active", "product_id"),
+        unique_active("uq_product_image_embeddings_product_view_active", "product_id", "view"),
         Index(
             "ix_product_image_embeddings_embedding",
             "embedding",
@@ -73,5 +74,6 @@ class ProductImageEmbedding(BaseTable, table=True):
     organization_id: int = Field(foreign_key="organizations.id", index=True)
     product_id: int = Field(foreign_key="products.id", index=True)
     image: str  # the file it was made from
+    view: str = "full"  # a key of embeddings.CATALOG_VIEWS
     model: str
     embedding: Any = Field(sa_column=Column(Vector(DIMENSIONS), nullable=False))

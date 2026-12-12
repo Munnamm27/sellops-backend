@@ -88,12 +88,25 @@ def test_an_uploaded_image_gets_an_embedding_that_follows_the_image(client, supe
 
     def active():
         with Session(engine) as session:
-            return [(r.image, r.model, len(r.embedding)) for r in session.exec(select_active(ProductImageEmbedding)).all()]
+            rows = session.exec(select_active(ProductImageEmbedding)).all()
+            return sorted((r.image, r.view, r.model, len(r.embedding)) for r in rows)
+
+    def views(image):
+        return [(image, view, "openai/clip", 768) for view in sorted(embeddings.CATALOG_VIEWS)]
 
     first = client.put(url, headers=owner, files={"file": ("a.jpg", jpeg())}).json()["image"]
-    assert active() == [(first, "openai/clip", 768)] and len(sent) == 1
+    assert active() == views(first) and len(sent) == 3
     second = client.put(url, headers=owner, files={"file": ("b.jpg", jpeg())}).json()["image"]
-    assert active() == [(second, "openai/clip", 768)]
+    assert active() == views(second)
+
+    # one view failing stores none, so the backfill script retries the image
+    full_size = Image.open(io.BytesIO(sent[0])).size
+    monkeypatch.setattr(
+        embeddings, "embed_image",
+        lambda data: [0.5] * embeddings.DIMENSIONS if Image.open(io.BytesIO(data)).size == full_size else None,
+    )
+    assert client.put(url, headers=owner, files={"file": ("d.jpg", jpeg())}).status_code == 200
+    assert active() == []
 
     monkeypatch.setattr(embeddings, "embed_image", lambda data: None)  # Replicate down
     assert client.put(url, headers=owner, files={"file": ("c.jpg", jpeg())}).status_code == 200
@@ -127,3 +140,14 @@ def test_embedding_waits_out_the_rate_limit_and_gives_up_quietly(monkeypatch):
     calls.clear()
     Client.run = lambda self, model, input: calls.append(model) or (_ for _ in ()).throw(ReplicateError(status=429))
     assert embeddings.embed_image(b"png") is None and len(calls) == 3
+
+
+def test_screenshots_get_extra_views_and_catalog_photos_get_three():
+    from core import embeddings
+
+    square, tall = storage.to_png(jpeg((800, 800))), storage.to_png(jpeg((600, 1200)))
+    assert embeddings.photo_views(square) == [square]
+    lower = [Image.open(io.BytesIO(v)).size for v in embeddings.photo_views(tall)[1:]]
+    assert lower == [(600, 600), (600, 720)]
+    sizes = {k: Image.open(io.BytesIO(v)).size for k, v in embeddings.catalog_views(square).items()}
+    assert sizes == {"full": (800, 800), "center": (560, 560), "top": (640, 520)}

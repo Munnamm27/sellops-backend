@@ -7,7 +7,7 @@ Changes to a product or its variants first lock the product row, so two requests
 from typing import List, Optional
 
 from fastapi import HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from core import embeddings, storage
 from core.database import engine
@@ -62,18 +62,22 @@ def list_products(
 
 def search_by_image(session: Session, organization_id: int, data: bytes, limit: int) -> List[dict]:
     # same checks as an upload: size, real image, pixel count
-    return _nearest(session, organization_id, embeddings.embed_image(storage.to_png(data)), limit)
+    views = embeddings.photo_views(storage.to_png(data))
+    return _nearest(session, organization_id, embeddings.embed_images(views), limit)
 
 
 def search_by_text(session: Session, organization_id: int, text: str, limit: int) -> List[dict]:
-    return _nearest(session, organization_id, embeddings.embed_text(text), limit)
+    return _nearest(session, organization_id, [embeddings.embed_text(text)], limit)
 
 
-def _nearest(session: Session, organization_id: int, vector, limit: int) -> List[dict]:
-    """Products on sale whose photo is closest to the vector, best first."""
-    if vector is None:
+def _nearest(session: Session, organization_id: int, vectors: list, limit: int) -> List[dict]:
+    """Products on sale whose photo is closest to any of the vectors, best first.
+    Each product scores its best pair of (stored view, query vector)."""
+    vectors = [vector for vector in vectors if vector is not None]
+    if not vectors:
         raise HTTPException(status_code=503, detail="Product search by picture is not available right now")
-    distance = ProductImageEmbedding.embedding.cosine_distance(vector)
+    # shortcut: LEAST/MIN skips the HNSW index (full scan); fine for shop-sized catalogs, revisit past ~50k images
+    distance = func.min(func.least(*(ProductImageEmbedding.embedding.cosine_distance(v) for v in vectors)))
     rows = session.exec(
         select(Product, distance)
         .join(ProductImageEmbedding, ProductImageEmbedding.product_id == Product.id)
@@ -83,6 +87,7 @@ def _nearest(session: Session, organization_id: int, vector, limit: int) -> List
             Product.deleted_at.is_(None),
             ProductImageEmbedding.deleted_at.is_(None),
         )
+        .group_by(Product.id)
         .order_by(distance)
         .limit(limit)
     ).all()
@@ -175,9 +180,10 @@ def remove_image(session: Session, organization_id: int, product_uuid: str) -> d
 
 def save_embedding(product_id: int, image: str, data: bytes) -> bool:
     """Runs after the upload response, in its own session.
-    Skipped if the image changed meanwhile."""
-    vector = embeddings.embed_image(data)
-    if vector is None:
+    Skipped if the image changed meanwhile; all views or none, so a rerun of the backfill finds it."""
+    views = embeddings.catalog_views(storage.to_png(data))
+    vectors = embeddings.embed_images(list(views.values()))
+    if any(vector is None for vector in vectors):
         return False
     with Session(engine) as session:
         statement = select(Product).where(Product.id == product_id).with_for_update()
@@ -185,15 +191,17 @@ def save_embedding(product_id: int, image: str, data: bytes) -> bool:
         if not product or product.deleted_at or product.image != image:
             return False
         _drop_embedding(session, product.id)
-        session.add(
-            ProductImageEmbedding(
-                organization_id=product.organization_id,
-                product_id=product.id,
-                image=image,
-                model=embeddings.MODEL,
-                embedding=vector,
+        for view, vector in zip(views, vectors):
+            session.add(
+                ProductImageEmbedding(
+                    organization_id=product.organization_id,
+                    product_id=product.id,
+                    image=image,
+                    view=view,
+                    model=embeddings.MODEL,
+                    embedding=vector,
+                )
             )
-        )
         session.commit()
         return True
 

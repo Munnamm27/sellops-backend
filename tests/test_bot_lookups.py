@@ -26,7 +26,9 @@ def axis(index):
 
 def fake_clip(data):
     """Red photos point one way, blue ones another, like CLIP would keep them apart."""
-    red, _, blue = Image.open(io.BytesIO(data)).convert("RGB").getpixel((0, 0))
+    red, green, blue = Image.open(io.BytesIO(data)).convert("RGB").getpixel((0, 0))
+    if max(red, green, blue) - min(red, green, blue) < 30:
+        return axis(2)  # grey: page clutter, like no product at all
     return axis(0) if red > blue else axis(1)
 
 
@@ -56,6 +58,16 @@ def test_a_customer_photo_finds_the_closest_products(client, superadmin, monkeyp
     assert matches[0]["product"]["variants"][0]["discounted_price"]
     assert len(search_image(client, owner, photo(BLUE), limit=1).json()) == 1
     assert search_image(client, owner, b"not an image").status_code == 422
+
+
+def test_a_tall_screenshot_finds_the_product_below_the_caption(client, superadmin, monkeypatch):
+    owner, _ = catalogue(client, superadmin, monkeypatch)
+    shot = Image.new("RGB", (300, 600), (36, 37, 38))  # dark page with a caption on top
+    shot.paste(Image.new("RGB", (300, 300), RED), (0, 300))
+    out = io.BytesIO()
+    shot.save(out, "PNG")
+    matches = search_image(client, owner, out.getvalue()).json()
+    assert [(m["product"]["name"], m["similarity"]) for m in matches] == [("Red Watch", 1.0), ("Blue Cable", 0.0)]
 
 
 def test_a_description_finds_products_by_their_photo(client, superadmin, monkeypatch):

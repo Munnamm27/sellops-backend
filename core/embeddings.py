@@ -3,9 +3,11 @@
 import io
 import logging
 import time
-from typing import Callable, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, Dict, List, Optional
 
 import replicate
+from PIL import Image
 from replicate.exceptions import ReplicateError
 
 from core.config import settings
@@ -13,7 +15,46 @@ from core.config import settings
 MODEL = "openai/clip"
 DIMENSIONS = 768
 
+# Each catalog photo is also stored zoomed in and cut off at the bottom,
+# the way products show up in screenshots. Boxes are (left, top, right, bottom) fractions.
+CATALOG_VIEWS = {
+    "full": (0, 0, 1, 1),
+    "center": (0.15, 0.15, 0.85, 0.85),
+    "top": (0.1, 0, 0.9, 0.65),
+}
+# A tall screenshot of a post has its caption above the photo, so the lower part holds the product.
+SCREENSHOT_VIEWS = [(0, 0.5, 1, 1), (0, 0.4, 1, 1)]
+
 log = logging.getLogger(__name__)
+
+
+def catalog_views(png: bytes) -> Dict[str, bytes]:
+    return {name: _crop(png, box) for name, box in CATALOG_VIEWS.items()}
+
+
+def photo_views(png: bytes) -> List[bytes]:
+    """The customer's photo, plus its lower parts if it is a tall phone screenshot."""
+    width, height = Image.open(io.BytesIO(png)).size
+    if height <= width * 1.1:
+        return [png]
+    return [png] + [_crop(png, box) for box in SCREENSHOT_VIEWS]
+
+
+def embed_images(images: List[bytes]) -> List[Optional[List[float]]]:
+    """All at once, so three views take about as long as one."""
+    with ThreadPoolExecutor(max_workers=len(images)) as pool:
+        return list(pool.map(embed_image, images))
+
+
+def _crop(png: bytes, box: tuple) -> bytes:
+    if box == (0, 0, 1, 1):
+        return png
+    image = Image.open(io.BytesIO(png))
+    left, top, right, bottom = box
+    width, height = image.size
+    out = io.BytesIO()
+    image.crop((round(left * width), round(top * height), round(right * width), round(bottom * height))).save(out, "PNG")
+    return out.getvalue()
 
 
 def embed_image(data: bytes) -> Optional[List[float]]:

@@ -1,11 +1,11 @@
-"""Embeds product images that have no embedding yet, e.g. ones uploaded before embeddings existed.
+"""Embeds product images missing any view, e.g. ones uploaded before embeddings or views existed.
 
 Run: python -m scripts.embed_images
 """
 
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
-from core import storage
+from core import embeddings, storage
 from core.config import settings
 from core.database import engine
 from core.soft_delete import select_active
@@ -14,8 +14,11 @@ from modules.product.models import Product, ProductImageEmbedding
 
 
 def main() -> None:
-    done = select(ProductImageEmbedding.product_id).where(
-        ProductImageEmbedding.deleted_at.is_(None)
+    done = (
+        select(ProductImageEmbedding.product_id)
+        .where(ProductImageEmbedding.deleted_at.is_(None))
+        .group_by(ProductImageEmbedding.product_id)
+        .having(func.count() == len(embeddings.CATALOG_VIEWS))
     )
     with Session(engine) as session:
         products = session.exec(
